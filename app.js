@@ -3,6 +3,24 @@
   "use strict";
 
   const CFG = window.RT_CONFIG;
+  // Capture recovery link before supabase-js removes auth parameters from the URL.
+  const initialHash = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+  const initialQuery = new URLSearchParams(location.search);
+  const recovery = {
+    active: initialHash.get("type") === "recovery" || initialQuery.get("type") === "recovery" ||
+      (initialQuery.has("code") && (initialQuery.get("recovery") === "1" || localStorage.getItem("rt_recovery_requested") === "1")),
+    error: "",
+    done: false,
+    forgot: false,
+    sent: false,
+    email: ""
+  };
+  const linkError = initialHash.get("error_code") || initialHash.get("error") || initialQuery.get("error_code") || initialQuery.get("error");
+  if (linkError) {
+    recovery.active = true;
+    recovery.error = initialHash.get("error_description") || initialQuery.get("error_description") || linkError;
+  }
+
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
@@ -184,12 +202,15 @@
     signoutBtn.textContent = t("btnSignout");
     signoutBtn.classList.add("hidden");
     const shell = document.querySelector(".app-shell");
-    const showNav = !!(state.session && state.activeMembership && state.activeMembership.status === "approved");
+    const showNav = !!(state.session && state.activeMembership && state.activeMembership.status === "approved" && !recoveryVisible());
     shell.classList.toggle("no-nav", !showNav);
   }
 
+  function recoveryVisible() { return !!(recovery.active || recovery.done); }
+
   function renderNav() {
     const nav = document.getElementById("bottomNav");
+    if (recoveryVisible()) { nav.classList.add("hidden"); return; }
     if (!state.session || !state.activeMembership || state.activeMembership.status !== "approved") {
       nav.classList.add("hidden");
       return;
@@ -270,10 +291,113 @@
     }
   }
 
+  function L(ms, en) { return state.lang === "en" ? en : ms; }
+
+  function appBaseUrl() {
+    if (location.hostname.endsWith("github.io")) return "https://mpflemedia-ux.github.io/rt-connect/";
+    return location.origin + location.pathname.replace(/index\.html$/, "");
+  }
+
+  function cleanAuthUrl() {
+    try {
+      const u = new URL(location.href);
+      ["code", "recovery", "type", "error", "error_code", "error_description"].forEach((k) => u.searchParams.delete(k));
+      if (/access_token|refresh_token|type=recovery|error=|error_code=/.test(u.hash)) u.hash = "";
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
+
+  function renderRecovery() {
+    if (recovery.done) {
+      return '<div class="card status-center"><div class="em-ico">' + icon("checkCircle") + '</div>' +
+        '<h2 class="card-title">' + esc(L("Kata laluan berjaya dikemas kini", "Password updated successfully")) + '</h2>' +
+        '<p class="muted">' + esc(L("Mengalihkan anda ke halaman utama…", "Taking you to the home page…")) + '</p></div>';
+    }
+    if (recovery.error || !state.session) {
+      return '<div class="card status-center"><div class="em-ico red">' + icon("alert") + '</div>' +
+        '<h2 class="card-title">' + esc(L("Pautan tidak sah atau telah tamat tempoh", "Link invalid or expired")) + '</h2>' +
+        '<p class="muted">' + esc(L("Sila minta pautan tetapkan semula kata laluan yang baharu.", "Please request a new password reset link.")) + '</p>' +
+        '<button type="button" class="btn btn-primary btn-full" id="recoveryAgain">' + esc(L("Minta pautan baharu", "Request a new link")) + '</button></div>';
+    }
+    return '<div class="card auth-card"><h2 class="card-title">' + esc(L("Tetapkan Kata Laluan Baru", "Set New Password")) + '</h2>' +
+      '<p class="muted small">' + esc(L("Masukkan kata laluan baru (sekurang-kurangnya 8 aksara).", "Enter a new password (at least 8 characters).")) + '</p>' +
+      '<form id="recoveryForm">' +
+      '<div class="field"><label for="rPass">' + esc(L("Kata laluan baru", "New password")) + '</label><input id="rPass" type="password" required minlength="8" autocomplete="new-password" /></div>' +
+      '<div class="field"><label for="rPass2">' + esc(L("Sahkan kata laluan baru", "Confirm new password")) + '</label><input id="rPass2" type="password" required minlength="8" autocomplete="new-password" /></div>' +
+      '<p id="recoveryMsg" class="small" role="alert" style="color:var(--red-dark);margin:0 0 10px"></p>' +
+      '<button type="submit" class="btn btn-cta btn-full">' + esc(L("Simpan Kata Laluan", "Save Password")) + '</button></form></div>';
+  }
+
+  function bindRecovery() {
+    document.getElementById("recoveryAgain")?.addEventListener("click", async () => {
+      recovery.active = false; recovery.error = ""; recovery.forgot = true;
+      cleanAuthUrl();
+      try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+      state.session = null; state.activeMembership = null; state.authMode = "login";
+      render();
+    });
+    document.getElementById("recoveryForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const p1 = document.getElementById("rPass").value;
+      const p2 = document.getElementById("rPass2").value;
+      const msg = document.getElementById("recoveryMsg");
+      if (p1.length < 8) { msg.textContent = L("Kata laluan mestilah sekurang-kurangnya 8 aksara.", "Password must be at least 8 characters."); return; }
+      if (p1 !== p2) { msg.textContent = L("Kata laluan tidak sama.", "Passwords do not match."); return; }
+      const btn = e.target.querySelector("button[type=submit]");
+      btn.disabled = true; msg.textContent = "";
+      try {
+        const { error } = await sb.auth.updateUser({ password: p1 });
+        if (error) throw error;
+        recovery.active = false; recovery.done = true; recovery.forgot = false;
+        try { localStorage.removeItem("rt_recovery_requested"); } catch (e2) {}
+        cleanAuthUrl();
+        showToast(L("Kata laluan berjaya dikemas kini.", "Password updated successfully."), "ok");
+        render();
+        setTimeout(async () => {
+          recovery.done = false;
+          state.tab = "home";
+          await bootSession();
+        }, 1200);
+      } catch (err) {
+        msg.textContent = t("errGeneric") + (err.message || String(err));
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function renderForgot() {
+    return '<div class="card auth-card"><h2 class="card-title">' + esc(L("Lupa kata laluan?", "Forgot password?")) + '</h2>' +
+      (recovery.sent
+        ? '<p class="muted">' + esc(L("Jika e-mel ini didaftarkan, pautan untuk menetapkan semula kata laluan telah dihantar. Sila semak peti masuk dan folder spam.", "If this email is registered, a password reset link has been sent. Please check your inbox and spam folder.")) + '</p>'
+        : '<p class="muted small">' + esc(L("Masukkan e-mel akaun anda.", "Enter your account email.")) + '</p>' +
+          '<form id="forgotForm"><div class="field"><label for="fEmail">' + esc(t("email")) + '</label><input id="fEmail" type="email" required autocomplete="email" value="' + esc(recovery.email) + '" /></div>' +
+          '<button type="submit" class="btn btn-cta btn-full">' + esc(L("Hantar Pautan", "Send Link")) + '</button></form>') +
+      '<button type="button" class="btn btn-outline btn-full" id="forgotBack" style="margin-top:10px">' + esc(L("Kembali ke Log Masuk", "Back to Login")) + '</button></div>';
+  }
+
   function render() {
     updateHeader();
     renderNav();
     const main = document.getElementById("appMain");
+    if (recoveryVisible()) { main.innerHTML = renderRecovery(); bindRecovery(); return; }
+    if (!state.session && recovery.forgot) {
+      main.innerHTML = renderForgot();
+      document.getElementById("forgotBack")?.addEventListener("click", () => { recovery.forgot = false; recovery.sent = false; state.authMode = "login"; render(); });
+      document.getElementById("forgotForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector("button[type=submit]");
+        btn.disabled = true;
+        try {
+          const email = document.getElementById("fEmail").value.trim();
+          const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: appBaseUrl() });
+          if (error) throw error;
+          try { localStorage.setItem("rt_recovery_requested", "1"); } catch (e2) {}
+          recovery.sent = true;
+          render();
+        } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+      });
+      return;
+    }
     if (!state.session) { main.innerHTML = renderAuth(); bindAuthEvents(); return; }
     if (!state.activeMembership) { main.innerHTML = renderCompleteProfile(); bindCompleteProfileEvents(); return; }
     if (state.activeMembership.status !== "approved") {
@@ -316,7 +440,8 @@
         '<form id="loginForm">' +
         '<div class="field"><label for="lEmail">' + esc(t("email")) + '</label><input id="lEmail" type="email" required autocomplete="email" /></div>' +
         '<div class="field"><label for="lPass">' + esc(t("password")) + '</label><input id="lPass" type="password" required autocomplete="current-password" /></div>' +
-        '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnLogin")) + '</button></form>'
+        '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnLogin")) + '</button></form>' +
+        '<div style="text-align:center;margin-top:8px"><button type="button" class="link-btn" id="forgotLink" style="background:none;border:none;color:var(--navy);font-weight:700;min-height:44px;cursor:pointer;text-decoration:underline">' + esc(L("Lupa kata laluan?", "Forgot password?")) + '</button></div>'
       ) : (
         '<h2 class="card-title">' + esc(t("signupTitle")) + '</h2>' +
         '<form id="signupForm">' +
@@ -338,6 +463,10 @@
   }
 
   function bindAuthEvents() {
+    document.getElementById("forgotLink")?.addEventListener("click", () => {
+      recovery.email = (document.getElementById("lEmail")?.value || "").trim();
+      recovery.forgot = true; recovery.sent = false; render();
+    });
     document.querySelectorAll("[data-authmode]").forEach((b) => {
       b.addEventListener("click", () => { state.authMode = b.dataset.authmode; render(); });
     });
@@ -1527,9 +1656,40 @@
     });
   }
 
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      setTimeout(() => {
+        if (recovery.done) return;
+        recovery.active = true; recovery.error = "";
+        state.session = session || state.session;
+        if (!document.getElementById("recoveryForm")) render();
+      }, 0);
+    }
+  });
+
+  let pkceDone = false;
+  async function exchangePkce() {
+    if (pkceDone) return;
+    pkceDone = true;
+    const code = initialQuery.get("code");
+    if (!code) return;
+    // getSession waits for the client's automatic URL detection / exchange.
+    const { data: first } = await sb.auth.getSession();
+    if (first && first.session) return;
+    try {
+      const { data, error } = await sb.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      if (data && data.session) state.session = data.session;
+    } catch (err) {
+      if (recovery.active) recovery.error = err.message || "PKCE";
+    }
+  }
+
   async function bootSession() {
+    await exchangePkce();
     const { data } = await sb.auth.getSession();
     state.session = data.session || null;
+    if (recoveryVisible()) { render(); return; }
     if (!state.krts.length) { try { state.krts = await rpc("rt_list_krts"); } catch (e) { state.krts = []; } }
     try {
       const qs = new URLSearchParams(location.search);
