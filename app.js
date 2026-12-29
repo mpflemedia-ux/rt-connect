@@ -39,6 +39,8 @@
     bundle: null,
     tab: "home",
     authMode: "login",
+    authMethod: "phone",
+    resetResult: null,
     ajkSub: "cases",
     noticeFilter: "all",
     bizFilter: "all",
@@ -88,6 +90,14 @@
     if (p.startsWith("0")) p = "60" + p.slice(1);
     return p;
   }
+  function normMyPhone(raw) {
+    const cleaned = String(raw || "").trim().replace(/[^0-9+]/g, "");
+    let d = cleaned.replace(/^\+/, "");
+    if (d.startsWith("0")) d = "60" + d.slice(1);
+    return /^60[1-9][0-9]{7,9}$/.test(d) ? d : null;
+  }
+  function phoneToSynthEmail(digits) { return digits + "@phone.rtconnect.local"; }
+  function isSynthEmail(email) { return String(email || "").endsWith("@phone.rtconnect.local"); }
 
   let toastTimer;
   function showToast(msg, kind) {
@@ -427,7 +437,7 @@
   function bindExistingEmail() {
     document.getElementById("existingLogin").addEventListener("click", () => {
       const email = state.existingEmail;
-      state.existingEmail = ""; state.authMode = "login"; render();
+      state.existingEmail = ""; state.authMode = "login"; state.authMethod = "email"; render();
       const input = document.getElementById("lEmail");
       if (input) input.value = email;
     });
@@ -451,7 +461,7 @@
   function bindConfirmEmail() {
     document.getElementById("confirmLogin").addEventListener("click", () => {
       const email = state.confirmEmail;
-      state.confirmEmail = ""; state.authMode = "login"; render();
+      state.confirmEmail = ""; state.authMode = "login"; state.authMethod = "email"; render();
       const input = document.getElementById("lEmail");
       if (input) input.value = email;
     });
@@ -706,6 +716,11 @@
       '<option value="' + esc(k.id) + '"' + (k.id === preKrt ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>'
     ).join("");
     const isLogin = state.authMode === "login";
+    const isPhone = state.authMethod !== "email";
+    const methodBar = '<div class="chips" style="margin-bottom:12px">' +
+      '<button type="button" class="chip ' + (isPhone ? "active" : "") + '" data-authmethod="phone">' + icon("phone", "ic-sm") + esc(L("No. Telefon", "Phone Number")) + '</button>' +
+      '<button type="button" class="chip ' + (!isPhone ? "active" : "") + '" data-authmethod="email">' + esc(L("E-mel", "Email")) + '</button>' +
+      '</div>';
     return '<div class="auth-wrap">' +
       '<div class="auth-hero"><span class="auth-logo-wrap"><img class="auth-logo" src="' + LOCKUP_SRC + '" alt="Logo Rukun Tetangga KRT Kg Sg Penchala" /></span>' +
       '<h1>' + esc(t("authHeroTitle")) + '</h1><p>' + esc(t("authHeroSub")) + '</p></div>' +
@@ -714,21 +729,27 @@
       '<button type="button" class="seg-tab ' + (isLogin ? "active" : "") + '" data-authmode="login">' + esc(t("tabLogin")) + '</button>' +
       '<button type="button" class="seg-tab ' + (!isLogin ? "active" : "") + '" data-authmode="signup">' + esc(t("tabSignup")) + '</button>' +
       '</div>' +
+      methodBar +
       (isLogin ? (
         '<h2 class="card-title">' + esc(t("loginTitle")) + '</h2>' +
         '<form id="loginForm">' +
-        '<div class="field"><label for="lEmail">' + esc(t("email")) + '</label><input id="lEmail" type="email" required autocomplete="email" /></div>' +
+        (isPhone
+          ? '<div class="field"><label for="lPhone">' + esc(L("No. Telefon", "Phone Number")) + '</label><input id="lPhone" type="tel" required autocomplete="tel" placeholder="012-3456789" /></div>'
+          : '<div class="field"><label for="lEmail">' + esc(t("email")) + '</label><input id="lEmail" type="email" required autocomplete="email" /></div>') +
         '<div class="field"><label for="lPass">' + esc(t("password")) + '</label><input id="lPass" type="password" required autocomplete="current-password" /></div>' +
         '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnLogin")) + '</button></form>' +
-        '<div style="text-align:center;margin-top:8px"><button type="button" class="link-btn" id="forgotLink" style="background:none;border:none;color:var(--navy);font-weight:700;min-height:44px;cursor:pointer;text-decoration:underline">' + esc(L("Lupa kata laluan?", "Forgot password?")) + '</button></div>'
+        (isPhone
+          ? '<p class="muted small" style="text-align:center;margin-top:10px">' + esc(L("Lupa kata laluan? Hubungi AJK KRT untuk set semula kata laluan sementara.", "Forgot password? Contact your KRT committee to reset a temporary password.")) + '</p>'
+          : '<div style="text-align:center;margin-top:8px"><button type="button" class="link-btn" id="forgotLink" style="background:none;border:none;color:var(--navy);font-weight:700;min-height:44px;cursor:pointer;text-decoration:underline">' + esc(L("Lupa kata laluan?", "Forgot password?")) + '</button></div>')
       ) : (
         '<h2 class="card-title">' + esc(t("signupTitle")) + '</h2>' +
+        (isPhone ? '<p class="muted small" style="margin-top:-4px;margin-bottom:10px">' + esc(L("Daftar terus guna no. telefon — tiada SMS atau pengesahan e-mel diperlukan. AJK KRT akan sahkan keahlian anda.", "Register directly with your phone number — no SMS or email verification needed. KRT committee will approve your membership.")) + '</p>' : '') +
         '<form id="signupForm">' +
         '<div class="field"><label for="sKrt">' + esc(t("chooseKrt")) + '</label><select id="sKrt" required>' + krtOptions + '</select></div>' +
         '<div class="field"><label for="sName">' + esc(t("fullName")) + '</label><input id="sName" type="text" required autocomplete="name" /></div>' +
         '<div class="field"><label for="sUnit">' + esc(t("unitAddress")) + '</label><input id="sUnit" type="text" required placeholder="No. 12, Jalan Harmoni 2" /></div>' +
-        '<div class="field"><label for="sPhone">' + esc(t("phone")) + '</label><input id="sPhone" type="tel" required placeholder="012-3456789" /></div>' +
-        '<div class="field"><label for="sEmail">' + esc(t("email")) + '</label><input id="sEmail" type="email" required autocomplete="email" /></div>' +
+        '<div class="field"><label for="sPhone">' + esc(t("phone")) + '</label><input id="sPhone" type="tel" required autocomplete="tel" placeholder="012-3456789" /></div>' +
+        (!isPhone ? '<div class="field"><label for="sEmail">' + esc(t("email")) + '</label><input id="sEmail" type="email" required autocomplete="email" /></div>' : '') +
         '<div class="field"><label for="sPass">' + esc(t("password")) + ' <span class="hint">(' + esc(t("passwordHint")) + ')</span></label><input id="sPass" type="password" required minlength="6" autocomplete="new-password" /></div>' +
         '<div class="checkbox-row"><input id="sPdpa" type="checkbox" required /><label for="sPdpa">' + esc(t("pdpaLabel")) + '</label></div>' +
         '<details class="pdpa"><summary>' + esc(t("pdpaTitle")) + '</summary><p class="muted small" style="margin-top:6px">' + esc(t("pdpaBody")) + '</p></details>' +
@@ -749,25 +770,43 @@
     document.querySelectorAll("[data-authmode]").forEach((b) => {
       b.addEventListener("click", () => { state.authMode = b.dataset.authmode; render(); });
     });
+    document.querySelectorAll("[data-authmethod]").forEach((b) => {
+      b.addEventListener("click", () => { state.authMethod = b.dataset.authmethod; render(); });
+    });
     document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
+        let loginEmail = "";
+        if (state.authMethod !== "email") {
+          const digits = normMyPhone(document.getElementById("lPhone").value);
+          if (!digits) {
+            showToast(L("Sila masukkan no. telefon Malaysia yang sah (cth. 012-3456789).", "Please enter a valid Malaysian phone number (e.g. 012-3456789)."), "error");
+            btn.disabled = false;
+            return;
+          }
+          loginEmail = phoneToSynthEmail(digits);
+        } else {
+          loginEmail = document.getElementById("lEmail").value.trim();
+        }
         const { error } = await sb.auth.signInWithPassword({
-          email: document.getElementById("lEmail").value.trim(),
+          email: loginEmail,
           password: document.getElementById("lPass").value
         });
         if (error) throw error;
         await bootSession();
       } catch (err) {
         const msg = String(err.message || "");
-        if (err.code === "email_not_confirmed" || /email not confirmed/i.test(msg)) {
+        if (state.authMethod === "email" && (err.code === "email_not_confirmed" || /email not confirmed/i.test(msg))) {
           state.confirmEmail = document.getElementById("lEmail").value.trim();
           render();
           return;
         }
-        showToast(t("errGeneric") + (/invalid login credentials/i.test(msg) ? L("E-mel atau kata laluan tidak betul.", "Incorrect email or password.") : msg), "error");
+        const badCred = state.authMethod !== "email"
+          ? L("No. telefon atau kata laluan tidak betul.", "Incorrect phone number or password.")
+          : L("E-mel atau kata laluan tidak betul.", "Incorrect email or password.");
+        showToast(t("errGeneric") + (/invalid login credentials/i.test(msg) ? badCred : msg), "error");
         btn.disabled = false;
       }
     });
@@ -777,12 +816,32 @@
       const fullName = document.getElementById("sName").value.trim();
       const unitAddress = document.getElementById("sUnit").value.trim();
       const phone = document.getElementById("sPhone").value.trim();
-      const email = document.getElementById("sEmail").value.trim();
       const password = document.getElementById("sPass").value;
       const pdpa = document.getElementById("sPdpa").checked;
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
+        if (state.authMethod !== "email") {
+          const digits = normMyPhone(phone);
+          if (!digits) {
+            showToast(L("Sila masukkan no. telefon Malaysia yang sah (cth. 012-3456789).", "Please enter a valid Malaysian phone number (e.g. 012-3456789)."), "error");
+            btn.disabled = false;
+            return;
+          }
+          const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-phone-signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey },
+            body: JSON.stringify({ krt_id: krtId, full_name: fullName, unit_address: unitAddress, phone, password, pdpa_consent: pdpa })
+          });
+          const resData = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(resData.error || L("Pendaftaran gagal.", "Registration failed."));
+          const { error: signInErr } = await sb.auth.signInWithPassword({ email: resData.email, password });
+          if (signInErr) throw signInErr;
+          showToast(L("Pendaftaran diterima! Menunggu pengesahan AJK.", "Registration received! Pending committee approval."), "ok");
+          await bootSession();
+          return;
+        }
+        const email = document.getElementById("sEmail").value.trim();
         const { data, error } = await sb.auth.signUp({
             email, password,
             options: { data: { rt_registration: { krtId, fullName, unitAddress, phone, pdpa } }, emailRedirectTo: appBaseUrl() }
@@ -869,7 +928,7 @@
     return '<div class="greet">' +
       '<div class="eyebrow">' + esc(t("welcomeHi")).replace(/,$/, "") + '</div>' +
       '<div class="greet-name">' + esc(m.full_name) + '</div>' +
-      '<div class="greet-meta"><span class="pill">' + icon("pin", "ic-sm") + esc(m.unit_address) + '</span>' +
+      '<div class="greet-meta">' + (m.unit_address && m.unit_address.trim() !== "-" && m.role !== "platform_admin" ? '<span class="pill">' + icon("pin", "ic-sm") + esc(m.unit_address) + '</span>' : "") +
       '<span class="pill">' + icon("shield", "ic-sm") + esc(t("role_" + m.role)) + '</span>' +
       (m.krt_is_demo ? '<span class="pill demo">' + esc(t("demoBadge")) + '</span>' : "") + '</div>' +
       (b ? '<div class="greet-foot"><div class="greet-stat"><b>' + (b.my_open_complaints || 0) + '</b><span>' + esc(t("openComplaintsCount")) + '</span></div>' +
@@ -1193,9 +1252,9 @@
       '<div class="section-head"><span class="eyebrow">' + esc(t("accountInfo")) + '</span></div>' +
       '<div class="card" style="padding-top:6px;padding-bottom:6px">' +
       '<div class="info-row"><span class="k">' + icon("building", "ic-sm") + esc(t("lblKrt")) + '</span><span class="v">' + esc(m.krt_name) + '</span></div>' +
-      '<div class="info-row"><span class="k">' + icon("pin", "ic-sm") + esc(t("unitAddress")) + '</span><span class="v">' + esc(m.unit_address) + '</span></div>' +
+      (m.unit_address && m.unit_address.trim() !== "-" && m.role !== "platform_admin" ? '<div class="info-row"><span class="k">' + icon("pin", "ic-sm") + esc(t("unitAddress")) + '</span><span class="v">' + esc(m.unit_address) + '</span></div>' : "") +
       '<div class="info-row"><span class="k">' + icon("phone", "ic-sm") + esc(t("phone")).replace(/\s*\(.*\)$/, "") + '</span><span class="v">' + esc(m.phone) + '</span></div>' +
-      (email ? '<div class="info-row"><span class="k">' + icon("user", "ic-sm") + esc(t("email")) + '</span><span class="v">' + esc(email) + '</span></div>' : "") +
+      (email && !isSynthEmail(email) ? '<div class="info-row"><span class="k">' + icon("user", "ic-sm") + esc(t("email")) + '</span><span class="v">' + esc(email) + '</span></div>' : "") +
       '</div>' +
       '<div class="section-head"><span class="eyebrow">' + esc(t("communitySection")) + '</span></div>' +
       '<div class="card flush">' +
@@ -1327,7 +1386,10 @@
       '<div class="btn-row">' +
       (m.status !== "approved" ? '<button type="button" class="btn btn-ok btn-sm" data-m-act="approved" data-mid="' + esc(m.id) + '">' + icon("check", "ic-sm") + esc(t("btnApprove")) + '</button>' : '<button type="button" class="btn btn-primary btn-sm" data-m-act="approved" data-mid="' + esc(m.id) + '">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button>') +
       (m.status !== "rejected" && m.role !== "platform_admin" ? '<button type="button" class="btn btn-danger btn-sm" data-m-act="rejected" data-mid="' + esc(m.id) + '">' + icon("x", "ic-sm") + esc(t("btnReject")) + '</button>' : "") +
-      '</div></div>'
+      (m.is_phone_user ? '<button type="button" class="btn btn-outline btn-sm" data-m-reset="' + esc(m.id) + '">' + icon("refresh", "ic-sm") + esc(L("Set Semula Kata Laluan", "Reset Password")) + '</button>' : "") +
+      '</div>' +
+      (state.resetResult && state.resetResult.id === m.id ? '<div class="note-box" style="margin-top:10px;flex-direction:column;align-items:flex-start;gap:6px"><div><strong>' + esc(L("Kata laluan sementara (dipapar sekali):", "Temporary password (shown once):")) + '</strong> <code style="font-size:1.05rem;font-weight:800;letter-spacing:0.06em;padding:2px 6px;background:#fff;border-radius:6px">' + esc(state.resetResult.pw) + '</code></div><button type="button" class="btn btn-primary btn-sm" data-copy-pw="' + esc(state.resetResult.pw) + '">' + esc(L("Salin Kata Laluan", "Copy Password")) + '</button></div>' : "") +
+      '</div>'
     ).join("");
   }
 
@@ -1429,6 +1491,27 @@
         showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
+    document.querySelectorAll("[data-m-reset]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!confirm(L("Set semula kata laluan sementara untuk penduduk ini?", "Reset a temporary password for this resident?"))) return;
+      btn.disabled = true;
+      try {
+        const token = state.session && state.session.access_token;
+        const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-reset-phone-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey, "Authorization": "Bearer " + token },
+          body: JSON.stringify({ member_id: btn.dataset.mReset })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || L("Gagal set semula.", "Reset failed."));
+        state.resetResult = { id: btn.dataset.mReset, pw: data.temp_password };
+        showToast(L("Kata laluan sementara dijana.", "Temporary password generated."), "ok");
+        render();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    }));
+    document.querySelectorAll("[data-copy-pw]").forEach((btn) => btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copyPw); showToast(L("Disalin!", "Copied!"), "ok"); }
+      catch (e) { showToast(btn.dataset.copyPw, "ok"); }
+    }));
     document.querySelectorAll("[data-m-srs]").forEach((cb) => cb.addEventListener("change", async () => {
       try { await rpc("rt_set_member_srs", { p_member_id: cb.dataset.mSrs, p_is_srs: cb.checked }); showToast(t("savedOk"), "ok"); }
       catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
@@ -2140,7 +2223,7 @@
     Object.assign(state, { complaints: [], allComplaints: [], notices: [], businesses: [], members: [], report: null,
       homeComplaints: [], srs: null, about: null, garden: null, legal: null, gps: null,
       ajkSub: "cases", noticeFilter: "all", bizFilter: "all", bizSearch: "", caseFilter: "all",
-      ratingDraft: {}, confirmEmail: "", pendingProfile: null });
+      ratingDraft: {}, confirmEmail: "", existingEmail: "", pendingProfile: null, resetResult: null });
     recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
     try {
       const u = new URL(location.href);
