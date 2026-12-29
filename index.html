@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RT Connect — Rukun Tetangga</title>
+  <meta name="description" content="Aplikasi komuniti percuma untuk Kawasan Rukun Tetangga (KRT) Malaysia." />
+  <meta name="theme-color" content="#0F766E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="RT Connect" />
+        <div style="min-width:0">
+          <div class="brand-title" id="brandTitle">RT Connect</div>
+          <div class="brand-sub" id="brandSub">Komuniti Rukun Tetangga Digital</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="lang-btn" id="langToggle" type="button" aria-label="Tukar Bahasa">EN</button>
+        <button class="icon-btn hidden" id="signoutBtn" type="button">Keluar</button>
+      </div>
+    </header>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <main class="main" id="appMain">
+      <div class="card"><p class="muted">Memuatkan...</p></div>
+    </main>
+
+    <nav class="bottom-nav hidden" id="bottomNav" aria-label="Navigasi Utama"></nav>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script src="config.js?v=1"></script>
+  <script src="i18n.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
