@@ -1,20 +1,20 @@
 /* RT Connect service worker */
-const CACHE_VERSION = "8";
+const CACHE_VERSION = "9";
 const CACHE_NAME = "rt-connect-v" + CACHE_VERSION;
 
 const PRECACHE = [
   "./",
   "./index.html",
   "./offline.html",
-  "./styles.css?v=8",
-  "./config.js?v=8",
-  "./i18n.js?v=8",
-  "./app.js?v=8",
+  "./styles.css?v=9",
+  "./config.js?v=9",
+  "./i18n.js?v=9",
+  "./app.js?v=9",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/logo-rt.png",
   "./icons/logo-rt-lockup.png",
-  "./vendor/qrcode.js?v=8",
+  "./vendor/qrcode.js?v=9",
   "./icons/icon-512.png",
   "./icons/icon-maskable-192.png",
   "./icons/icon-maskable-512.png",
@@ -85,6 +85,33 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       });
+    })
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let data = { title: "RT Connect", body: "Ada kemas kini baharu daripada KRT anda.", url: "./" };
+  try { if (event.data) data = Object.assign(data, event.data.json()); }
+  catch (e) { try { data.body = event.data.text(); } catch (e2) {} }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "RT Connect", {
+      body: data.body || "",
+      icon: "./icons/icon-192.png",
+      badge: "./icons/icon-192.png",
+      data: { url: data.url || "./" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ("focus" in c) { c.navigate(target).catch(() => {}); return c.focus(); }
+      }
+      return self.clients.openWindow(target);
     })
   );
 });

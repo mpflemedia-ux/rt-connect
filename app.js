@@ -1266,6 +1266,8 @@
       contactCardHtml(krtInfo()) +
       '<div class="section-head"><span class="eyebrow">' + esc(t("settingsShort")) + '</span></div>' +
       '<div class="card flush">' +
+      '<button type="button" class="list-action" id="pushToggleBtn"><span class="la-ico green">' + icon("megaphone") + '</span><span class="la-txt"><span id="pushBtnLabel">' + esc(L("Hidupkan notifikasi", "Enable notifications")) + '</span><span class="la-sub" id="pushStatus">' + esc(L("Notis KRT, status aduan & tugasan SRS", "KRT notices, complaint updates & SRS shifts")) + '</span></span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<div class="muted small" style="padding:8px 16px 12px;border-bottom:1px solid var(--border)">' + esc(L("Tip iPhone/iPad (iOS 16.4+): pasang app ke Skrin Utama dahulu (Share → Add to Home Screen) untuk terima notifikasi.", "iPhone/iPad tip (iOS 16.4+): install the app to Home Screen first (Share → Add to Home Screen) to receive notifications.")) + '</div>' +
       '<button type="button" class="list-action" id="profileSos"><span class="la-ico red">' + icon("siren") + '</span><span class="la-txt">' + esc(t("sosTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" id="profileLang"><span class="la-ico">' + icon("globe") + '</span><span class="la-txt">' + esc(t("lblLanguage")) + '</span><span class="muted small">' + esc(t("switchLang")) + '</span></button>' +
       (isCommittee() ? '<button type="button" class="list-action" data-go="ajk"><span class="la-ico">' + icon("shield") + '</span><span class="la-txt">' + esc(t("ajkTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' : "") +
@@ -1274,7 +1276,89 @@
       '<p class="muted small" style="text-align:center">RT Connect v' + esc(CFG.version || "1.0.0") + '</p>';
   }
 
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; ++i) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  async function refreshPushUi() {
+    const lbl = document.getElementById("pushBtnLabel");
+    const st = document.getElementById("pushStatus");
+    const btn = document.getElementById("pushToggleBtn");
+    if (!lbl || !st || !btn) return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      lbl.textContent = L("Notifikasi tidak disokong pelayar ini", "Notifications not supported in this browser");
+      st.textContent = L("Guna Chrome/Edge atau pasang PWA di Skrin Utama", "Use Chrome/Edge or install PWA to Home Screen");
+      btn.disabled = true;
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === "granted") {
+        lbl.textContent = L("Notifikasi aktif (Tekan untuk matikan)", "Notifications enabled (Tap to turn off)");
+        st.textContent = L("Aktif pada peranti ini", "Active on this device");
+        btn.dataset.subscribed = "1";
+      } else {
+        lbl.textContent = L("Hidupkan notifikasi", "Enable notifications");
+        st.textContent = Notification.permission === "denied"
+          ? L("Notifikasi disekat dalam tetapan pelayar", "Notifications blocked in browser settings")
+          : L("Notis KRT, status aduan & tugasan SRS", "KRT notices, complaint updates & SRS shifts");
+        btn.dataset.subscribed = "0";
+      }
+    } catch (e) {}
+  }
+
+  async function togglePushSubscription() {
+    const btn = document.getElementById("pushToggleBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error(L("Pelayar tidak menyokong Web Push.", "Browser does not support Web Push."));
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) {
+        const ep = existing.endpoint;
+        await existing.unsubscribe();
+        await rpc("rt_delete_push_subscription", { p_endpoint: ep }).catch(() => {});
+        showToast(L("Notifikasi dimatikan.", "Notifications turned off."), "ok");
+      } else {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          throw new Error(L("Kebenaran notifikasi tidak dibenarkan.", "Notification permission not granted."));
+        }
+        if (!CFG.vapidPublicKey) throw new Error("VAPID key missing");
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(CFG.vapidPublicKey)
+        });
+        const j = sub.toJSON();
+        await rpc("rt_save_push_subscription", {
+          p_krt_id: state.activeMembership.krt_id,
+          p_endpoint: sub.endpoint,
+          p_p256dh: (j.keys && j.keys.p256dh) || "",
+          p_auth: (j.keys && j.keys.auth) || "",
+          p_user_agent: navigator.userAgent || ""
+        });
+        showToast(L("Notifikasi berjaya dihidupkan!", "Notifications enabled!"), "ok");
+      }
+    } catch (err) {
+      showToast(t("errGeneric") + (err.message || String(err)), "error");
+    } finally {
+      btn.disabled = false;
+      refreshPushUi();
+    }
+  }
+
   function bindProfileEvents() {
+    document.getElementById("pushToggleBtn")?.addEventListener("click", togglePushSubscription);
+    refreshPushUi();
     document.getElementById("profileSos")?.addEventListener("click", () => switchTab("sos"));
     document.getElementById("profileLang")?.addEventListener("click", () => document.getElementById("langToggle").click());
     document.getElementById("profileSignout")?.addEventListener("click", () => document.getElementById("signoutBtn").click());
@@ -1671,6 +1755,7 @@
       }
       actions += '<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shiftShareText(s, krtName)) + '">' + icon("share", "ic-sm") + esc(t("shareWa")) + '</a>';
       if (comm) {
+        if (!isPast && su.length) actions += '<button type="button" class="btn btn-outline btn-sm" data-srs-remind="' + esc(s.id) + '">' + icon("megaphone", "ic-sm") + esc(L("Peringatan", "Remind")) + '</button>';
         actions += '<button type="button" class="btn btn-outline btn-sm" data-srs-edit="' + esc(s.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button>' +
           '<button type="button" class="btn btn-danger btn-sm" data-srs-del="' + esc(s.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button>';
       }
@@ -1753,6 +1838,27 @@
         await rpc("rt_srs_check", { p_shift_id: b.dataset.sid, p_action: b.dataset.srsCheck, p_lat: gps ? gps.lat : null, p_lng: gps ? gps.lng : null });
         showToast((b.dataset.srsCheck === "in" ? t("srsCheckedIn") : t("srsCheckedOut")) + (gps ? " (GPS)" : ""), "ok"); await reload();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); await reload(); }
+    }));
+    document.querySelectorAll("[data-srs-remind]").forEach((b) => b.addEventListener("click", async () => {
+      const sh = (state.srs.shifts || []).find((x) => x.id === b.dataset.srsRemind);
+      if (!sh) return;
+      b.disabled = true;
+      try {
+        const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-push-send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey, "Authorization": "Bearer " + (state.session?.access_token || "") },
+          body: JSON.stringify({
+            krt_id: state.activeMembership.krt_id,
+            title: L("Peringatan Tugasan SRS", "SRS Duty Reminder"),
+            body: fmtDay(sh.shift_date) + " " + fmtTime(sh.start_time) + " • " + sh.location,
+            url: "./#srs"
+          })
+        });
+        const r = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(r.error || "Failed");
+        showToast(L("Peringatan dihantar (" + (r.sent || 0) + " peranti).", "Reminder sent (" + (r.sent || 0) + " devices)."), "ok");
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+      finally { b.disabled = false; }
     }));
     document.getElementById("srsCsvBtn")?.addEventListener("click", () => {
       const rows = [];
