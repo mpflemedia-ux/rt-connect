@@ -919,6 +919,37 @@
     });
   }
 
+
+  /* ---------- Reverse WhatsApp verification (free) ---------- */
+  function waVerifyDigits(num) {
+    let d = String(num || "").replace(/\D/g, "");
+    if (d.startsWith("0")) d = "60" + d.slice(1);
+    return d;
+  }
+
+  function waVerifyCard(m) {
+    if (!m || !m.verify_code) return "";
+    if (m.phone_verified) {
+      return '<div class="note-box" style="margin-top:14px;text-align:left">' + icon("check", "ic-sm") + '<span><strong>' + esc(L("Nombor telefon anda telah disahkan.", "Your phone number has been verified.")) + '</strong></span></div>';
+    }
+    const krtNo = waVerifyDigits(m.verify_whatsapp);
+    const msg = "Salam, saya " + (m.full_name || "") + " ingin mengesahkan pendaftaran RT Connect. Kod pengesahan: " + m.verify_code + ". No. telefon berdaftar: " + (m.phone || "") + ".";
+    const btn = krtNo
+      ? '<a class="btn btn-wa btn-full" id="waVerifyBtn" target="_blank" rel="noopener" href="https://wa.me/' + esc(krtNo) + '?text=' + encodeURIComponent(msg) + '" style="font-size:1.05rem;min-height:52px;font-weight:800">' + icon("message", "ic-sm") + esc(L("Sahkan melalui WhatsApp", "Verify via WhatsApp")) + '</a>'
+      : '<p class="muted small">' + esc(L("Nombor WhatsApp KRT belum ditetapkan. Sila hubungi AJK KRT.", "The KRT WhatsApp number is not set yet. Please contact the KRT committee.")) + '</p>';
+    return '<div class="card" id="waVerifyCard" style="margin-top:14px;text-align:left;border:2px solid #25D366">' +
+      '<div class="row" style="justify-content:space-between;gap:8px"><strong>' + esc(L("Pengesahan Nombor Telefon", "Phone Number Verification")) + '</strong>' +
+      '<span class="badge" style="background:#fef3c7;color:#92400e">' + esc(L("Belum disahkan", "Not verified")) + '</span></div>' +
+      '<div style="text-align:center;margin:10px 0"><div class="muted small">' + esc(L("Kod pengesahan anda", "Your verification code")) + '</div>' +
+      '<div style="font-size:1.8rem;font-weight:900;letter-spacing:0.08em">' + esc(m.verify_code) + '</div></div>' +
+      btn +
+      '<ol class="small muted" style="margin:10px 0 0;padding-left:18px;line-height:1.5">' +
+      '<li>' + esc(L("Tekan butang di atas. WhatsApp akan dibuka dengan mesej yang telah diisi (kod, nama dan no. telefon anda).", "Tap the button above. WhatsApp opens with a prefilled message (your code, name and phone number).")) + '</li>' +
+      '<li><strong>' + esc(L("Hantar mesej dari nombor telefon yang sama seperti yang anda daftarkan", "Send the message from the same phone number you registered with")) + '</strong> (' + esc(m.phone || "") + ').</li>' +
+      '<li>' + esc(L("AJK KRT akan menyemak mesej WhatsApp dan mengesahkan nombor anda sebelum meluluskan keahlian.", "The KRT committee will check the WhatsApp message and verify your number before approving your membership.")) + '</li>' +
+      '</ol></div>';
+  }
+
   function renderPending() {
     const m = state.activeMembership;
     const isRej = m.status === "rejected";
@@ -927,6 +958,7 @@
       '<h2 class="card-title">' + esc(isRej ? t("rejectedTitle") : t("pendingTitle")) + '</h2>' +
       '<p class="muted">' + esc(isRej ? t("rejectedDesc") : t("pendingDesc")) + '</p>' +
       '<div class="pending-info small"><strong>' + esc(m.full_name) + '</strong><br/>' + esc(m.unit_address) + ' • ' + esc(m.phone) + '<br/>' + esc(m.krt_name) + '</div>' +
+      (isRej ? "" : waVerifyCard(m)) +
       '<button id="refreshStatusBtn" type="button" class="btn btn-primary btn-full" style="margin-top:16px">' + icon("refresh", "ic-sm") + esc(t("btnRefresh")) + '</button>' +
       '<button id="pendingSignout" type="button" class="btn btn-outline btn-full" style="margin-top:8px">' + icon("logout", "ic-sm") + esc(t("btnSignout")) + '</button></div>';
   }
@@ -1476,7 +1508,14 @@
     if (!state.members.length) return emptyState("users", t("noMembers"));
     return state.members.map((m) =>
       '<div class="card"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
-      '<div class="muted small">' + esc(m.unit_address) + ' • ' + esc(m.phone) + '</div></div></div>' +
+      '<div class="muted small">' + esc(m.unit_address) + ' • ' + esc(m.phone) + '</div>' +
+      '<div class="row small" style="gap:6px;flex-wrap:wrap;margin-top:4px">' +
+      (m.verify_code ? '<span class="pill">' + esc(L("Kod: ", "Code: ")) + '<strong>' + esc(m.verify_code) + '</strong></span>' : "") +
+      '<span class="pill">' + icon("phone", "ic-sm") + esc(L("Berdaftar: ", "Registered: ")) + esc(m.phone || "-") + '</span>' +
+      (m.is_phone_user ? '<span class="pill">' + esc(L("Daftar guna telefon", "Phone signup")) + '</span>' : "") +
+      (m.phone_verified ? '<span class="badge" style="background:#dcfce7;color:#166534">✓ ' + esc(L("Nombor disahkan", "Number verified")) + '</span>' : '<span class="badge" style="background:#fef3c7;color:#92400e">' + esc(L("Belum disahkan", "Not verified")) + '</span>') +
+      '</div></div></div>' +
+      (m.status === "pending" ? '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" data-m-verify="' + esc(m.id) + '" ' + (m.phone_verified ? "checked" : "") + ' /><span>' + esc(L("Nombor disahkan (WhatsApp diterima)", "Number verified (WhatsApp received)")) + '</span></label>' : "") +
       '<div class="field" style="margin-top:12px;margin-bottom:4px"><label class="small" for="m-role-' + esc(m.id) + '">' + esc(t("lblRole")) + '</label><select id="m-role-' + esc(m.id) + '" ' + (m.role === "platform_admin" ? "disabled" : "") + '>' +
       (m.role === "platform_admin" ? ["platform_admin"] : ROLES).map((r) => '<option value="' + r + '" ' + (m.role === r ? "selected" : "") + '>' + esc(t("role_" + r)) + '</option>').join("") +
       '</select></div>' +
@@ -1547,11 +1586,44 @@
     document.querySelectorAll("[data-m-act]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const mid = btn.dataset.mid;
+        let override = false;
         try {
-          await rpc("rt_review_member", { p_member_id: mid, p_status: btn.dataset.mAct, p_role: document.getElementById("m-role-" + mid)?.value || null });
+          const mem = (state.members || []).find((x) => x.id === mid);
+          if (btn.dataset.mAct === "approved" && mem && mem.status !== "approved" && !mem.phone_verified) {
+            const isAdmin = state.activeMembership && state.activeMembership.role === "platform_admin";
+            if (mem.is_phone_user && !isAdmin) {
+              alert(L("Nombor telefon ahli ini belum disahkan melalui WhatsApp. Pendaftaran guna telefon tidak boleh diluluskan sehingga \"Nombor disahkan (WhatsApp diterima)\" ditanda.", "This member's phone number is not verified via WhatsApp yet. Phone signups cannot be approved until \"Number verified (WhatsApp received)\" is ticked."));
+              return;
+            }
+            const msg = mem.is_phone_user
+              ? L("Nombor telefon belum disahkan melalui WhatsApp. Anda platform admin — teruskan luluskan sebagai pengecualian?", "Phone number not verified via WhatsApp. You are platform admin — approve anyway as an override?")
+              : L("Nombor telefon ahli ini belum disahkan melalui WhatsApp. Teruskan luluskan?", "This member's phone number is not verified via WhatsApp. Approve anyway?");
+            if (!confirm(msg)) return;
+            override = mem.is_phone_user && isAdmin;
+          }
+          await rpc("rt_review_member", { p_member_id: mid, p_status: btn.dataset.mAct, p_role: document.getElementById("m-role-" + mid)?.value || null, p_override_unverified: override });
           showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
         } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
       });
+    });
+    document.querySelectorAll("[data-m-verify]").forEach((cb) => {
+      cb.addEventListener("change", async () => {
+        cb.disabled = true;
+        try {
+          await rpc("rt_set_phone_verified", { p_member_id: cb.dataset.mVerify, p_verified: cb.checked });
+          showToast(cb.checked ? L("Nombor ditanda disahkan.", "Number marked as verified.") : L("Pengesahan nombor dibatalkan.", "Number verification removed."), "ok");
+          await loadTabData("ajk"); render();
+        } catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.disabled = false; cb.checked = !cb.checked; }
+      });
+    });
+    document.getElementById("verifyWaForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try {
+        await rpc("rt_set_verify_whatsapp", { p_krt_id: state.activeMembership.krt_id, p_verify_whatsapp: document.getElementById("vwNumber").value.trim() });
+        showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
+      } catch (err) { showToast(t("errGeneric") + (/invalid/i.test(err.message) ? L("No. telefon Malaysia tidak sah.", "Invalid Malaysian phone number.") : err.message), "error"); btn.disabled = false; }
     });
     document.querySelectorAll("[data-b-act]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -2534,6 +2606,10 @@
       f("kpEmail", t("emailLabel"), k.email, "email") + f("kpFb", "Facebook URL", k.facebook_url, "url") + f("kpTt", "TikTok URL", k.tiktok_url, "url") +
       '<div class="field"><label for="kpAbout">' + esc(t("aboutKrt")) + '</label><textarea id="kpAbout" rows="5">' + esc(k.about_text || "") + '</textarea></div>' +
       '<div class="field"><label for="kpGarden">' + esc(t("gardenAboutLabel")) + '</label><textarea id="kpGarden" rows="3">' + esc(k.garden_about || "") + '</textarea></div>' +
+      '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>' +
+      '<div class="card"><h3 class="card-title">' + esc(L("Pengesahan WhatsApp Ahli", "Member WhatsApp Verification")) + '</h3>' +
+      '<p class="muted small">' + esc(L("Nombor WhatsApp KRT yang menerima mesej pengesahan daripada penduduk baru.", "The KRT WhatsApp number that receives verification messages from new residents.")) + '</p>' +
+      '<form id="verifyWaForm"><div class="field"><label for="vwNumber">' + esc(L("No. WhatsApp Pengesahan", "Verification WhatsApp No.")) + '</label><input id="vwNumber" type="tel" value="' + esc(k.verify_whatsapp || "") + '" placeholder="+60 12-207 3140" /></div>' +
       '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>' +
       '<div class="card"><h3 class="card-title">' + esc(t("posterMenu")) + '</h3><p class="muted small">' + esc(t("posterSub")) + '</p><button type="button" class="btn btn-outline btn-full" id="openPosterBtn">' + icon("qr", "ic-sm") + esc(t("posterMenu")) + '</button></div>' +
       '<div class="card"><h3 class="card-title">' + esc(t("srsTitle")) + '</h3><button type="button" class="btn btn-outline btn-full" data-go="srs" data-from="ajk">' + icon("shieldCheck", "ic-sm") + esc(t("srsManage")) + '</button></div>' +
