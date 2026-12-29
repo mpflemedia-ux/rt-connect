@@ -1,20 +1,20 @@
 /* RT Connect service worker */
-const CACHE_VERSION = "5";
+const CACHE_VERSION = "6";
 const CACHE_NAME = "rt-connect-v" + CACHE_VERSION;
 
 const PRECACHE = [
   "./",
   "./index.html",
   "./offline.html",
-  "./styles.css?v=5",
-  "./config.js?v=5",
-  "./i18n.js?v=5",
-  "./app.js?v=5",
+  "./styles.css?v=6",
+  "./config.js?v=6",
+  "./i18n.js?v=6",
+  "./app.js?v=6",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/logo-rt.png",
   "./icons/logo-rt-lockup.png",
-  "./vendor/qrcode.js?v=5",
+  "./vendor/qrcode.js?v=6",
   "./icons/icon-512.png",
   "./icons/icon-maskable-192.png",
   "./icons/icon-maskable-512.png",

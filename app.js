@@ -233,15 +233,24 @@
     });
   }
 
+  function closeForms() {
+    state.showNewComplaint = false; state.showNewNotice = false; state.showNewBiz = false;
+    state.srsForm = false; state.srsEdit = null;
+    state.ajkForm = false; state.ajkEdit = null;
+    state.gardenForm = false; state.gardenEdit = null;
+    state.legalForm = false; state.legalEdit = null;
+  }
+  let navigationSeq = 0;
   async function switchTab(tab) {
+    const seq = ++navigationSeq;
     state.tab = tab;
-    state.showNewComplaint = false;
-    state.showNewNotice = false;
-    state.showNewBiz = false;
+    closeForms();
+    state.gps = null;
     renderNav();
     document.getElementById("appMain").innerHTML = skeletonHtml();
     window.scrollTo({ top: 0, behavior: "instant" });
     await loadTabData(tab);
+    if (seq !== navigationSeq) return;
     render();
   }
 
@@ -251,9 +260,14 @@
     const krtId = m.krt_id;
     try {
       if (tab === "home" || tab === "sos") {
-        state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
         if (tab === "home") {
-          try { state.homeComplaints = await rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "mine" }); } catch (e) { state.homeComplaints = []; }
+          const result = await Promise.all([
+            rpc("rt_get_home_bundle", { p_krt_id: krtId }),
+            rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "mine" }).catch(() => [])
+          ]);
+          state.bundle = result[0]; state.homeComplaints = result[1];
+        } else {
+          state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
         }
       } else if (tab === "complaints") {
         state.complaints = await rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "mine" });
@@ -275,16 +289,13 @@
       } else if (tab === "profile") {
         state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
       } else if (tab === "ajk" && isCommittee()) {
-        state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
-        if (state.ajkSub === "cases") {
-          state.allComplaints = await rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "all" });
-        } else if (state.ajkSub === "members") {
-          state.members = await rpc("rt_list_members", { p_krt_id: krtId });
-        } else if (state.ajkSub === "biz") {
-          state.businesses = await rpc("rt_list_businesses", { p_krt_id: krtId, p_include_pending: true });
-        } else if (state.ajkSub === "report") {
-          state.report = await rpc("rt_monthly_summary", { p_krt_id: krtId, p_year: state.reportYear, p_month: state.reportMonth });
-        }
+        const sub = state.ajkSub;
+        let detail = Promise.resolve(null);
+        if (sub === "cases") detail = rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "all" }).then((d) => { state.allComplaints = d; });
+        else if (sub === "members") detail = rpc("rt_list_members", { p_krt_id: krtId }).then((d) => { state.members = d; });
+        else if (sub === "biz") detail = rpc("rt_list_businesses", { p_krt_id: krtId, p_include_pending: true }).then((d) => { state.businesses = d; });
+        else if (sub === "report") detail = rpc("rt_monthly_summary", { p_krt_id: krtId, p_year: state.reportYear, p_month: state.reportMonth }).then((d) => { state.report = d; });
+        await Promise.all([rpc("rt_get_home_bundle", { p_krt_id: krtId }).then((d) => { state.bundle = d; }), detail]);
       }
     } catch (err) {
       showToast(t("errGeneric") + err.message, "error");
@@ -303,7 +314,7 @@
       const u = new URL(location.href);
       ["code", "recovery", "type", "error", "error_code", "error_description"].forEach((k) => u.searchParams.delete(k));
       if (/access_token|refresh_token|type=recovery|error=|error_code=/.test(u.hash)) u.hash = "";
-      history.replaceState(null, "", u.pathname + u.search + u.hash);
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
     } catch (e) {}
   }
 
@@ -375,7 +386,228 @@
       '<button type="button" class="btn btn-outline btn-full" id="forgotBack" style="margin-top:10px">' + esc(L("Kembali ke Log Masuk", "Back to Login")) + '</button></div>';
   }
 
+
+  /* ---------- Browser / Android back navigation ---------- */
+  function defaultKrtId() {
+    const dl = state.deepLink && state.deepLink.krtId;
+    if (dl && state.krts.some((k) => k.id === dl)) return dl;
+    const main = state.krts.find((k) => k.id === PENCHALA_ID) || state.krts.find((k) => !k.is_demo) || state.krts[0];
+    return main ? main.id : "";
+  }
+
+  function renderConfirmEmail() {
+    return '<div class="card status-center"><div class="em-ico">' + icon("checkCircle") + '</div>' +
+      '<h2 class="card-title">' + esc(L("Sahkan e-mel anda", "Confirm your email")) + '</h2>' +
+      '<p class="muted" style="overflow-wrap:anywhere">' + esc(L("Sila buka e-mel pengesahan yang dihantar ke", "Please open the confirmation email sent to")) + ' <strong>' + esc(state.confirmEmail) + '</strong>. ' +
+      esc(L("Semak juga folder spam.", "Also check your spam folder.")) + '</p>' +
+      '<p class="muted small">' + esc(L("Selepas mengesahkan e-mel, kembali ke RT Connect dan log masuk. Jika pautan membuka halaman lain, buka semula aplikasi RT Connect; maklumat pendaftaran anda tetap disimpan.", "After confirming your email, return to RT Connect and log in. If the link opens another page, reopen RT Connect; your registration details are still saved.")) + '</p>' +
+      '<button type="button" class="btn btn-cta btn-full" id="confirmLogin" style="margin-top:16px">' + esc(L("Kembali ke Log Masuk", "Back to Login")) + '</button>' +
+      '<button type="button" class="btn btn-outline btn-full" id="confirmResend" style="margin-top:10px">' + esc(L("Hantar semula e-mel pengesahan", "Resend confirmation email")) + '</button>' +
+      '<button type="button" class="btn btn-ghost btn-full" id="confirmSignup" style="margin-top:6px">' + esc(L("Daftar dengan e-mel lain", "Register with another email")) + '</button></div>';
+  }
+  function bindConfirmEmail() {
+    document.getElementById("confirmLogin").addEventListener("click", () => {
+      const email = state.confirmEmail;
+      state.confirmEmail = ""; state.authMode = "login"; render();
+      const input = document.getElementById("lEmail");
+      if (input) input.value = email;
+    });
+    document.getElementById("confirmSignup").addEventListener("click", () => {
+      state.confirmEmail = ""; state.authMode = "signup"; render();
+    });
+    document.getElementById("confirmResend").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const { error } = await sb.auth.resend({ type: "signup", email: state.confirmEmail, options: { emailRedirectTo: appBaseUrl() } });
+        if (error) throw error;
+        showToast(L("E-mel pengesahan telah dihantar semula.", "Confirmation email resent."), "ok");
+        setTimeout(() => { if (btn.isConnected) btn.disabled = false; }, 30000);
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    });
+  }
+
+  let navEpoch = Date.now();
+  let navOwner = null;
+  let navStack = [];
+  let restoringNav = false;
+  let collapsingNav = false;
+
+  function currentRoute() {
+    if (recoveryVisible()) return { screen: "recovery" };
+    if (!state.session) {
+      if (recovery.forgot) return { screen: "forgot" };
+      if (state.confirmEmail) return { screen: "confirm" };
+      return { screen: state.authMode === "signup" ? "signup" : "login" };
+    }
+    if (!state.activeMembership) return { screen: "complete" };
+    if (state.activeMembership.status !== "approved") return { screen: "pending" };
+    let tab = state.tab;
+    if ((tab === "ajk" || tab === "poster") && !isCommittee()) tab = "home";
+    const formByTab = { complaints: "showNewComplaint", notices: "showNewNotice", biz: "showNewBiz", srs: "srsForm", about: "ajkForm", garden: "gardenForm", legal: "legalForm" };
+    const f = formByTab[tab];
+    return { screen: "app", tab: tab, sub: tab === "ajk" ? state.ajkSub : null, form: f && state[f] ? f : null };
+  }
+  function sameRoute(a, b) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b); }
+  function rootRoute(r) {
+    if (r.screen === "app") return { screen: "app", tab: "home", sub: null, form: null };
+    if (["login", "signup", "forgot", "confirm"].includes(r.screen)) return { screen: "login" };
+    return r;
+  }
+  function navUrl(r) {
+    try {
+      const u = new URL(location.href);
+      if (/access_token|refresh_token|error=|error_code=/.test(u.hash) || u.searchParams.has("code")) return u.pathname + u.search + u.hash;
+      u.hash = r.screen === "app" && r.tab !== "home" ? r.tab : "";
+      return u.pathname + u.search + u.hash;
+    } catch (e) { return location.href; }
+  }
+  function writeHistory(mode, r, index) {
+    history[mode]({ rt: 1, epoch: navEpoch, index: index, route: r }, "", navUrl(r));
+  }
+  function syncHistory() {
+    const r = currentRoute();
+    const owner = state.session && state.session.user ? state.session.user.id : "guest";
+    try {
+      if (collapsingNav && navOwner === owner) return;
+      collapsingNav = false;
+      if (navOwner !== owner || !navStack.length) {
+        navOwner = owner;
+        navEpoch++;
+        const root = rootRoute(r);
+        navStack = [root];
+        writeHistory("replaceState", root, 0);
+        if (!sameRoute(root, r)) {
+          navStack.push(r);
+          writeHistory("pushState", r, 1);
+        }
+        return;
+      }
+      const top = navStack[navStack.length - 1];
+      if (restoringNav || sameRoute(top, r)) return;
+      const prev = navStack[navStack.length - 2];
+      if (prev && sameRoute(prev, r) && ((top.form && !r.form) || r.screen === "login" || (r.screen === "app" && r.tab === "home"))) {
+        collapsingNav = true;
+        navStack.pop();
+        history.back();
+        return;
+      }
+      navStack.push(r);
+      writeHistory("pushState", r, navStack.length - 1);
+    } catch (e) { collapsingNav = false; }
+  }
+
+  async function applyRoute(r) {
+    const seq = ++navigationSeq;
+    try {
+      if (r.screen === "app" && state.session && state.activeMembership && state.activeMembership.status === "approved") {
+        let tab = r.tab;
+        if ((tab === "ajk" || tab === "poster") && !isCommittee()) tab = "home";
+        const changed = state.tab !== tab || (tab === "ajk" && state.ajkSub !== r.sub);
+        state.tab = tab;
+        if (tab === "ajk") state.ajkSub = r.sub || "cases";
+        closeForms();
+        state.gps = null;
+        if (changed) {
+          renderNav();
+          document.getElementById("appMain").innerHTML = skeletonHtml();
+          await loadTabData(tab);
+          if (seq !== navigationSeq) return;
+        }
+        if (r.form) state[r.form] = true;
+      } else if (!state.session) {
+        state.authMode = r.screen === "signup" ? "signup" : "login";
+        recovery.forgot = r.screen === "forgot";
+        if (r.screen !== "confirm") state.confirmEmail = "";
+        recovery.active = false; recovery.done = false; recovery.error = "";
+      } else {
+        render();
+        return;
+      }
+      restoringNav = true;
+      render();
+      restoringNav = false;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } finally { restoringNav = false; }
+  }
+
+  window.addEventListener("popstate", (e) => {
+    if (collapsingNav) {
+      collapsingNav = false;
+      syncHistory();
+      return;
+    }
+    const st = e.state;
+    if (recoveryVisible() && (!st || !st.rt || st.route.screen !== "recovery")) {
+      // Leave the recovery screen safely instead of exposing a previous session.
+      exitRecovery();
+      return;
+    }
+    if (!st || !st.rt || st.epoch !== navEpoch) {
+      if (st && st.rt && st.epoch !== navEpoch) history.back();
+      return;
+    }
+    navStack = navStack.slice(0, st.index);
+    navStack[st.index] = st.route;
+    applyRoute(st.route);
+  });
+
+  function goBack(fallback) {
+    const st = history.state;
+    if (st && st.rt && st.epoch === navEpoch && st.index > 0) history.back();
+    else if (state.session && state.activeMembership && state.activeMembership.status === "approved") switchTab(fallback || "home");
+    else { state.authMode = "login"; render(); }
+  }
+
+  async function exitRecovery() {
+    recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
+    try { localStorage.removeItem("rt_recovery_requested"); } catch (e) {}
+    cleanAuthUrl();
+    try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+    state.session = null; state.activeMembership = null; state.memberships = [];
+    state.authMode = "login";
+    render();
+  }
+
   function render() {
+    document.documentElement.lang = state.lang === "en" ? "en" : "ms";
+    renderScreen();
+    const main = document.getElementById("appMain");
+    const r = currentRoute();
+    const make = (label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-sm no-print";
+      btn.style.marginBottom = "12px";
+      btn.innerHTML = icon("chevronLeft", "ic-sm") + esc(label);
+      main.prepend(btn);
+      return btn;
+    };
+    if (r.screen === "app" && r.tab !== "home") {
+      const existing = main.querySelector("#sosBack, .no-print > button[data-go], :scope > button[data-go]");
+      const fallback = existing ? (existing.dataset.go || "home") : "home";
+      if (existing) existing.remove();
+      // Community pages return directly to the screen they were opened from.
+      const btn = make(L("Kembali", "Back"));
+      btn.id = "appBack";
+      btn.addEventListener("click", () => goBack(fallback));
+    } else if (r.screen === "signup") {
+      const btn = make(L("Kembali ke Log Masuk", "Back to Login"));
+      btn.id = "appBack";
+      btn.addEventListener("click", () => goBack(null));
+    } else if (r.screen === "recovery" && !recovery.done) {
+      const card = main.querySelector(".card") || main;
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.id = "recoveryCancel";
+      btn.className = "btn btn-outline btn-full"; btn.style.marginTop = "10px";
+      btn.textContent = L("Kembali ke Log Masuk", "Back to Login");
+      btn.addEventListener("click", exitRecovery);
+      card.appendChild(btn);
+    }
+    syncHistory();
+  }
+
+  function renderScreen() {
     updateHeader();
     renderNav();
     const main = document.getElementById("appMain");
@@ -398,6 +630,7 @@
       });
       return;
     }
+    if (!state.session && state.confirmEmail) { main.innerHTML = renderConfirmEmail(); bindConfirmEmail(); return; }
     if (!state.session) { main.innerHTML = renderAuth(); bindAuthEvents(); return; }
     if (!state.activeMembership) { main.innerHTML = renderCompleteProfile(); bindCompleteProfileEvents(); return; }
     if (state.activeMembership.status !== "approved") {
@@ -422,7 +655,7 @@
   }
 
   function renderAuth() {
-    const preKrt = (state.deepLink && state.deepLink.krtId) || (state.krts[0] && state.krts[0].id);
+    const preKrt = defaultKrtId();
     const krtOptions = state.krts.map((k) =>
       '<option value="' + esc(k.id) + '"' + (k.id === preKrt ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>'
     ).join("");
@@ -481,7 +714,16 @@
         });
         if (error) throw error;
         await bootSession();
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+      } catch (err) {
+        const msg = String(err.message || "");
+        if (err.code === "email_not_confirmed" || /email not confirmed/i.test(msg)) {
+          state.confirmEmail = document.getElementById("lEmail").value.trim();
+          render();
+          return;
+        }
+        showToast(t("errGeneric") + (/invalid login credentials/i.test(msg) ? L("E-mel atau kata laluan tidak betul.", "Incorrect email or password.") : msg), "error");
+        btn.disabled = false;
+      }
     });
     document.getElementById("signupForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -495,23 +737,28 @@
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true;
       try {
-        const { data, error } = await sb.auth.signUp({ email, password });
+        const { data, error } = await sb.auth.signUp({
+            email, password,
+            options: { data: { rt_registration: { krtId, fullName, unitAddress, phone, pdpa } }, emailRedirectTo: appBaseUrl() }
+          });
         if (error) throw error;
         if (data.session) {
           await rpc("rt_register_member", { p_krt_id: krtId, p_full_name: fullName, p_unit_address: unitAddress, p_phone: phone, p_pdpa_consent: pdpa });
+          try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e2) {}
           await bootSession();
         } else {
-          localStorage.setItem("rt_pending_reg", JSON.stringify({ krtId, fullName, unitAddress, phone, pdpa }));
-          showToast(t("checkEmailNotice"), "ok");
+          localStorage.setItem("rt_pending_reg", JSON.stringify({ krtId, fullName, unitAddress, phone, pdpa, email }));
+          state.confirmEmail = email;
           state.authMode = "login";
           render();
+          window.scrollTo({ top: 0, behavior: "instant" });
         }
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
     });
   }
 
   function renderCompleteProfile() {
-    const preKrt2 = (state.deepLink && state.deepLink.krtId) || (state.krts[0] && state.krts[0].id);
+    const preKrt2 = (state.pendingProfile && state.pendingProfile.krtId) || defaultKrtId();
     const krtOptions = state.krts.map((k) => '<option value="' + esc(k.id) + '"' + (k.id === preKrt2 ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>').join("");
     const email = (state.session && state.session.user && state.session.user.email) || "";
     const account = '<div class="pending-info small" style="margin-bottom:14px;overflow-wrap:anywhere">' + esc(L("Anda log masuk sebagai", "You are signed in as")) + ' <strong>' + esc(email) + '</strong></div>';
@@ -524,9 +771,9 @@
     return '<div class="card"><div class="eyebrow">RT Connect</div><h2 class="card-title" style="margin-top:4px">' + esc(t("needProfile")) + '</h2>' + account +
       '<p class="muted small">' + esc(L("Akaun ini belum didaftarkan dalam mana-mana KRT. Jika anda sudah menjadi ahli, log keluar dan masuk dengan e-mel yang betul.", "This account is not registered with any KRT. If you are already a member, log out and sign in with the correct email.")) + '</p><form id="profileForm">' +
       '<div class="field"><label for="pKrt">' + esc(t("chooseKrt")) + '</label><select id="pKrt" required>' + krtOptions + '</select></div>' +
-      '<div class="field"><label for="pName">' + esc(t("fullName")) + '</label><input id="pName" type="text" required /></div>' +
-      '<div class="field"><label for="pUnit">' + esc(t("unitAddress")) + '</label><input id="pUnit" type="text" required /></div>' +
-      '<div class="field"><label for="pPhone">' + esc(t("phone")) + '</label><input id="pPhone" type="tel" required /></div>' +
+      '<div class="field"><label for="pName">' + esc(t("fullName")) + '</label><input id="pName" type="text" required value="' + esc((state.pendingProfile || {}).fullName || "") + '" /></div>' +
+      '<div class="field"><label for="pUnit">' + esc(t("unitAddress")) + '</label><input id="pUnit" type="text" required value="' + esc((state.pendingProfile || {}).unitAddress || "") + '" /></div>' +
+      '<div class="field"><label for="pPhone">' + esc(t("phone")) + '</label><input id="pPhone" type="tel" required value="' + esc((state.pendingProfile || {}).phone || "") + '" /></div>' +
       '<div class="checkbox-row"><input id="pPdpa" type="checkbox" required /><label for="pPdpa">' + esc(t("pdpaLabel")) + '</label></div>' +
       '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnSignup")) + '</button></form>' + exit + '</div>';
   }
@@ -544,6 +791,10 @@
           p_phone: document.getElementById("pPhone").value.trim(),
           p_pdpa_consent: document.getElementById("pPdpa").checked
         });
+        try { localStorage.removeItem("rt_pending_reg"); } catch (e2) {}
+        if (state.session?.user?.user_metadata?.rt_registration) {
+          try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e3) {}
+        }
         await bootSession();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
@@ -584,17 +835,17 @@
 
       '<div class="section-head"><span class="eyebrow">' + esc(t("quickActions")) + '</span></div>' +
       '<div class="quick-grid">' +
-      '<button type="button" class="quick-tile" data-go="complaints"><span class="qi green">' + icon("plus") + '</span><span>' + esc(t("quickNewComplaint")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="complaints" data-new-complaint="1"><span class="qi green">' + icon("plus") + '</span><span>' + esc(t("quickNewComplaint")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="notices"><span class="qi">' + icon("megaphone") + '</span><span>' + esc(t("quickNotices")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="biz"><span class="qi">' + icon("store") + '</span><span>' + esc(t("quickBiz")) + '</span></button>' +
       (isCommittee()
-        ? '<button type="button" class="quick-tile" data-go="ajk"><span class="qi">' + icon("shield") + '</span><span>' + esc(t("quickAjk")) + '</span></button>'
+        ? '<button type="button" class="quick-tile" data-go="ajk" data-ajk-open="cases"><span class="qi">' + icon("shield") + '</span><span>' + esc(t("quickAjk")) + '</span></button>'
         : '<button type="button" class="quick-tile" data-go="profile"><span class="qi">' + icon("user") + '</span><span>' + esc(t("navProfile")) + '</span></button>') +
       '</div>' +
 
       (dash ? '<div class="mini-stats">' +
-        '<button type="button" class="mini-stat" data-go="ajk"><span class="ms-ico">' + icon("clipboard") + '</span><span><b>' + dash.complaints_pending + '</b><span>' + esc(t("statPendingComp")) + '</span></span></button>' +
-        '<button type="button" class="mini-stat" data-go="ajk"><span class="ms-ico">' + icon("users") + '</span><span><b>' + dash.pending_residents + '</b><span>' + esc(t("statPendingRes")) + '</span></span></button>' +
+        '<button type="button" class="mini-stat" data-go="ajk" data-ajk-open="cases"><span class="ms-ico">' + icon("clipboard") + '</span><span><b>' + dash.complaints_pending + '</b><span>' + esc(t("statPendingComp")) + '</span></span></button>' +
+        '<button type="button" class="mini-stat" data-go="ajk" data-ajk-open="members"><span class="ms-ico">' + icon("users") + '</span><span><b>' + dash.pending_residents + '</b><span>' + esc(t("statPendingRes")) + '</span></span></button>' +
         '</div>' : "") +
 
       '<div class="section-head"><span class="eyebrow">' + esc(t("latestNotices")) + '</span><button type="button" class="link-btn" data-go="notices">' + esc(t("seeAll")) + icon("chevronRight", "ic-sm") + '</button></div>' +
@@ -613,7 +864,25 @@
   }
 
   function bindGoEvents() {
-    document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => { if (el.dataset.from) state.srsFrom = el.dataset.from; else if (el.dataset.go === "srs") state.srsFrom = null; switchTab(el.dataset.go); }));
+    document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", async () => {
+      if (el.dataset.newComplaint) {
+        await switchTab("complaints");
+        if (state.tab === "complaints" && state.session) {
+          state.showNewComplaint = true;
+          const st = history.state;
+          if (st && st.rt && st.epoch === navEpoch && st.index === navStack.length - 1 && !collapsingNav) {
+            restoringNav = true;
+            render();
+            restoringNav = false;
+            const r = currentRoute();
+            navStack[navStack.length - 1] = r;
+            writeHistory("replaceState", r, navStack.length - 1);
+          } else render();
+        }
+        return;
+      }
+      if (el.dataset.ajkOpen) state.ajkSub = el.dataset.ajkOpen;
+      if (el.dataset.from) state.srsFrom = el.dataset.from; else if (el.dataset.go === "srs") state.srsFrom = null; switchTab(el.dataset.go); }));
   }
   function bindHomeEvents() {
     document.getElementById("homeSosBanner")?.addEventListener("click", () => switchTab("sos"));
@@ -729,7 +998,12 @@
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
     });
     document.querySelectorAll("[data-star]").forEach((btn) => {
-      btn.addEventListener("click", () => { state.ratingDraft[btn.dataset.cid] = Number(btn.dataset.star); render(); });
+      btn.addEventListener("click", () => {
+        state.ratingDraft[btn.dataset.cid] = Number(btn.dataset.star);
+        document.querySelectorAll("[data-star]").forEach((el) => {
+          if (el.dataset.cid === btn.dataset.cid) el.classList.toggle("active", Number(el.dataset.star) <= Number(btn.dataset.star));
+        });
+      });
     });
     document.querySelectorAll("[data-submit-rate]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -945,6 +1219,8 @@
     document.querySelectorAll("[data-bfilter]").forEach((b) => b.addEventListener("click", () => { state.bizFilter = b.dataset.bfilter; render(); }));
     document.getElementById("newBizForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]");
+      btn.disabled = true;
       try {
         await rpc("rt_create_business", {
           p_krt_id: state.activeMembership.krt_id, p_name: document.getElementById("bName").value.trim(),
@@ -953,7 +1229,7 @@
           p_promo: document.getElementById("bPromo").value.trim() || null, p_unit_location: document.getElementById("bUnit").value.trim() || null
         });
         showToast(t("savedOk"), "ok"); state.showNewBiz = false; await loadTabData("biz"); render();
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
     });
   }
 
@@ -1038,7 +1314,14 @@
   }
 
   function bindAjkEvents() {
-    document.querySelectorAll("[data-ajksub]").forEach((b) => b.addEventListener("click", async () => { state.ajkSub = b.dataset.ajksub; await loadTabData("ajk"); render(); }));
+    document.querySelectorAll("[data-ajksub]").forEach((b) => b.addEventListener("click", async () => {
+      const sub = b.dataset.ajksub;
+      state.ajkSub = sub;
+      document.querySelectorAll("[data-ajksub]").forEach((el) => el.classList.toggle("active", el === b));
+      b.setAttribute("aria-busy", "true");
+      await loadTabData("ajk");
+      if (state.tab === "ajk" && state.ajkSub === sub && state.session) render();
+    }));
     document.querySelectorAll("[data-cfilter]").forEach((b) => b.addEventListener("click", () => { state.caseFilter = b.dataset.cfilter; render(); }));
     document.querySelectorAll("[data-ajk-save-comp]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -1083,7 +1366,7 @@
       }
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement("a"); a.href = url;
+      const a = document.createElement("a"); document.body.appendChild(a); setTimeout(() => a.remove(), 30000); a.href = url;
       a.download = "laporan-krt-" + r.year + "-" + String(r.month).padStart(2, "0") + ".csv";
       a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
@@ -1103,6 +1386,7 @@
       catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
     }));
     bindKrtProfileEvents();
+    bindGoEvents();
     bindPhotoButtons();
   }
 
@@ -1181,7 +1465,7 @@
     const lines = [headers.map(csvCell).join(",")].concat(rows.map((r) => r.map(csvCell).join(",")));
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    const a = document.createElement("a"); document.body.appendChild(a); setTimeout(() => a.remove(), 30000); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -1595,16 +1879,16 @@
     x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
     x.fillStyle = "#312E71"; x.fillRect(0, 0, W, 40); x.fillStyle = "#E83322"; x.fillRect(0, 40, W, 14);
     const logo = await loadImg(LOCKUP_SRC);
-    const lw = 440, lh = lw * logo.height / logo.width;
-    x.drawImage(logo, (W - lw) / 2, 100, lw, lh);
+    const lh = Math.min(280, 440 * logo.height / logo.width), lw = lh * logo.width / logo.height;
+    x.drawImage(logo, (W - lw) / 2, 80, lw, lh);
     x.textAlign = "center"; x.fillStyle = "#312E71";
     x.font = "800 64px 'Plus Jakarta Sans', Arial, sans-serif";
-    x.fillText(t("posterTitle"), W / 2, 100 + lh + 110);
+    x.fillText(t("posterTitle"), W / 2, 80 + lh + 110);
     x.fillStyle = "#E83322"; x.font = "800 58px 'Plus Jakarta Sans', Arial, sans-serif";
-    x.fillText(k.short_name || k.name || "", W / 2, 100 + lh + 185);
+    x.fillText(k.short_name || k.name || "", W / 2, 80 + lh + 185);
     const qr = window.qrcode(0, "M"); qr.addData(registerUrl(k.id)); qr.make();
-    const n = qr.getModuleCount(), quiet = 4, qpx = 620, cell = qpx / (n + quiet * 2);
-    const qx = (W - qpx) / 2, qy = 100 + lh + 240;
+    const n = qr.getModuleCount(), quiet = 4, qpx = 560, cell = qpx / (n + quiet * 2);
+    const qx = (W - qpx) / 2, qy = 80 + lh + 240;
     x.fillStyle = "#fff"; x.fillRect(qx, qy, qpx, qpx);
     x.strokeStyle = "#312E71"; x.lineWidth = 6; x.strokeRect(qx, qy, qpx, qpx);
     x.fillStyle = "#1E1B4B";
@@ -1617,8 +1901,16 @@
       x.fillStyle = "#16A34A"; x.beginPath(); x.arc(190, y - 14, 12, 0, Math.PI * 2); x.fill();
       x.fillStyle = "#1F2937"; x.fillText(b, 225, y); y += 62;
     });
-    x.textAlign = "center"; x.fillStyle = "#5B6B80"; x.font = "500 30px Arial, sans-serif";
-    x.fillText(registerUrl(k.id).replace(/^https?:\/\//, ""), W / 2, H - 110);
+    x.textAlign = "center"; x.fillStyle = "#5B6B80";
+    const footerUrl = registerUrl(k.id).replace(/^https?:\/\//, "");
+    const splitAt = footerUrl.indexOf("?");
+    const footerLines = splitAt > 0 ? [footerUrl.slice(0, splitAt), footerUrl.slice(splitAt)] : [footerUrl];
+    footerLines.forEach((line, i) => {
+      let size = 27;
+      x.font = "500 " + size + "px Arial, sans-serif";
+      while (x.measureText(line).width > W - 140 && size > 14) { size--; x.font = "500 " + size + "px Arial, sans-serif"; }
+      x.fillText(line, W / 2, H - 145 + i * 34);
+    });
     if (k.contact_phone) { x.fillStyle = "#312E71"; x.font = "700 34px Arial, sans-serif"; x.fillText(t("pageContact") + ": " + k.contact_phone, W / 2, H - 60); }
     x.fillStyle = "#312E71"; x.fillRect(0, H - 24, W, 24);
     return c;
@@ -1628,7 +1920,7 @@
     document.getElementById("posterPng")?.addEventListener("click", async () => {
       try {
         const c = await posterToPng();
-        const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "poster-qr-daftar-rt.png"; a.click();
+        const a = document.createElement("a"); document.body.appendChild(a); setTimeout(() => a.remove(), 30000); a.href = c.toDataURL("image/png"); a.download = "poster-qr-daftar-rt.png"; a.click();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
   }
@@ -1655,9 +1947,13 @@
     document.getElementById("krtProfileForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const v = (id) => document.getElementById(id).value.trim();
+      const previousContacts = (state.bundle && state.bundle.krt && Array.isArray(state.bundle.krt.complaint_contacts)) ? state.bundle.krt.complaint_contacts : [];
       const cc = v("kpLines").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
         const parts = l.split("|").map((s) => s.trim());
-        return parts.length > 1 ? { name: parts[0], phone: parts[1], label: "Talian Aduan" } : { name: "", phone: parts[0], label: "Talian Aduan" };
+        const name = parts.length > 1 ? parts[0] : "";
+        const phone = parts.length > 1 ? parts[1] : parts[0];
+        const old = previousContacts.find((c) => (c.name || "") === name && c.phone === phone);
+        return { name: name, phone: phone, label: old && old.label ? old.label : "Talian Aduan" };
       });
       try {
         await rpc("rt_update_krt_profile", { p_krt_id: state.activeMembership.krt_id, p_short_name: v("kpShort"), p_address: v("kpAddress"), p_recognition: v("kpRecog"), p_chairman_name: v("kpChair"),
@@ -1679,6 +1975,7 @@
   });
 
   let pkceDone = false;
+  let confirmationAnnounced = false;
   async function exchangePkce() {
     if (pkceDone) return;
     pkceDone = true;
@@ -1715,14 +2012,6 @@
       }
     } catch (e) {}
     if (state.session) {
-      const pendingRaw = localStorage.getItem("rt_pending_reg");
-      if (pendingRaw) {
-        try {
-          const p = JSON.parse(pendingRaw);
-          await rpc("rt_register_member", { p_krt_id: p.krtId, p_full_name: p.fullName, p_unit_address: p.unitAddress, p_phone: p.phone, p_pdpa_consent: p.pdpa });
-          localStorage.removeItem("rt_pending_reg");
-        } catch (e) {}
-      }
       try {
         const expectedUid = state.session.user && state.session.user.id;
         let me;
@@ -1730,6 +2019,26 @@
         catch (firstErr) { await new Promise((r) => setTimeout(r, 700)); me = await rpc("rt_get_me"); }
         if (!me || !Array.isArray(me.memberships)) throw new Error(L("Respons keahlian tidak sah.", "Invalid membership response."));
         if (expectedUid && me.user_id && me.user_id !== expectedUid) throw new Error(L("Sesi tidak sepadan. Sila log keluar dan log masuk semula.", "Session mismatch. Please log out and log in again."));
+        state.pendingProfile = null;
+        if (me.memberships.length === 0) {
+          const u = state.session.user || {};
+          let local = null;
+          try { local = JSON.parse(localStorage.getItem("rt_pending_reg") || "null"); } catch (e) {}
+          const matching = local && local.email && String(local.email).toLowerCase() === String(u.email || "").toLowerCase();
+          const p = (u.user_metadata && u.user_metadata.rt_registration) || (matching ? local : null);
+          if (p && p.krtId) {
+            state.pendingProfile = p;
+            try {
+              await rpc("rt_register_member", { p_krt_id: p.krtId, p_full_name: p.fullName, p_unit_address: p.unitAddress, p_phone: p.phone, p_pdpa_consent: p.pdpa });
+              localStorage.removeItem("rt_pending_reg");
+              me = await rpc("rt_get_me");
+              state.pendingProfile = null;
+              try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e) {}
+            } catch (regErr) { showToast(t("errGeneric") + regErr.message, "error"); }
+          } else if (local && !local.email) {
+            state.pendingProfile = local;
+          }
+        }
         state.membershipError = "";
         state.memberships = me.memberships;
         const prevId = state.activeMembership && state.activeMembership.id;
@@ -1748,13 +2057,18 @@
         if (["aduan", "complaints"].includes(hash)) state.tab = "complaints";
         else if (["notis", "notices"].includes(hash)) state.tab = "notices";
         else if (hash === "sos") state.tab = "sos";
-        else if (hash === "bisnes") state.tab = "biz";
-        else if (hash === "profil") state.tab = "profile";
+        else if (["bisnes", "biz"].includes(hash)) state.tab = "biz";
+        else if (["profil", "profile"].includes(hash)) state.tab = "profile";
+        else if (["ajk", "poster"].includes(hash) && isCommittee()) state.tab = hash;
         else if (["srs", "tentang", "about", "kebun", "garden", "undang", "legal"].includes(hash)) state.tab = { srs: "srs", tentang: "about", about: "about", kebun: "garden", garden: "garden", undang: "legal", legal: "legal" }[hash];
         await loadTabData(state.tab);
       }
     } else { state.memberships = []; state.activeMembership = null; state.bundle = null; }
     render();
+    if (initialHash.get("type") === "signup" && state.session && !confirmationAnnounced) {
+      confirmationAnnounced = true;
+      showToast(L("E-mel berjaya disahkan.", "Email confirmed successfully."), "ok");
+    }
   }
 
   document.getElementById("langToggle").addEventListener("click", () => {
@@ -1773,6 +2087,12 @@
     try { localStorage.removeItem("rt_deeplink_krt"); } catch (e) {}
     state.session = null; state.memberships = []; state.activeMembership = null; state.bundle = null; state.tab = "home";
     state.membershipError = ""; state.authMode = "login";
+    navigationSeq++;
+    closeForms();
+    Object.assign(state, { complaints: [], allComplaints: [], notices: [], businesses: [], members: [], report: null,
+      homeComplaints: [], srs: null, about: null, garden: null, legal: null, gps: null,
+      ajkSub: "cases", noticeFilter: "all", bizFilter: "all", bizSearch: "", caseFilter: "all",
+      ratingDraft: {}, confirmEmail: "", pendingProfile: null });
     recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
     try {
       const u = new URL(location.href);
@@ -1789,7 +2109,8 @@
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController || swReloading) return;
       // Reload only on the login screen so an in-progress form is not lost.
-      if (!state.session && !recoveryVisible() && !recovery.forgot && state.authMode === "login") {
+      const blocked = state.session && (!state.activeMembership || state.activeMembership.status !== "approved");
+      if ((!state.session || blocked) && !recoveryVisible() && !recovery.forgot && state.authMode === "login") {
         const typing = Array.from(document.querySelectorAll("#appMain input")).some((i) => i.value);
         if (!typing) { swReloading = true; location.reload(); }
       }
