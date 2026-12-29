@@ -1,15 +1,15 @@
 /* RT Connect service worker */
-const CACHE_VERSION = "1";
+const CACHE_VERSION = "2";
 const CACHE_NAME = "rt-connect-v" + CACHE_VERSION;
 
 const PRECACHE = [
   "./",
   "./index.html",
   "./offline.html",
-  "./styles.css?v=1",
-  "./config.js?v=1",
-  "./i18n.js?v=1",
-  "./app.js?v=1",
+  "./styles.css?v=2",
+  "./config.js?v=2",
+  "./i18n.js?v=2",
+  "./app.js?v=2",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -17,6 +17,7 @@ const PRECACHE = [
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png"
 ];
+// Note: Google Fonts are cached at runtime when fetched.
 
 const BYPASS_HOSTS = [
   "supabase.co",

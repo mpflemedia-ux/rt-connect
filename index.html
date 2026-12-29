@@ -5,20 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>RT Connect — Rukun Tetangga</title>
   <meta name="description" content="Aplikasi komuniti percuma untuk Kawasan Rukun Tetangga (KRT) Malaysia." />
-  <meta name="theme-color" content="#0F766E" />
+  <meta name="theme-color" content="#0F2A4A" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img src="icons/icon-192.png" alt="RT Connect" />
-        <div style="min-width:0">
+        <span class="logo-mark" aria-hidden="true"><span>RT</span></span>
+        <div class="brand-text">
           <div class="brand-title" id="brandTitle">RT Connect</div>
           <div class="brand-sub" id="brandSub">Komuniti Rukun Tetangga Digital</div>
         </div>
@@ -32,15 +35,17 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <main class="main" id="appMain">
-      <div class="card"><p class="muted">Memuatkan...</p></div>
+      <div class="skeleton sk-title"></div>
+      <div class="skeleton sk-card"></div>
+      <div class="skeleton sk-card"></div>
     </main>
 
     <nav class="bottom-nav hidden" id="bottomNav" aria-label="Navigasi Utama"></nav>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=1"></script>
-  <script src="i18n.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="config.js?v=2"></script>
+  <script src="i18n.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
