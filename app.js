@@ -395,6 +395,49 @@
     return main ? main.id : "";
   }
 
+  function pendingKey(email) { return "rt_pending_reg:" + String(email || "").trim().toLowerCase(); }
+  function savePendingReg(p) {
+    localStorage.setItem(pendingKey(p.email), JSON.stringify(p));
+  }
+  function readPendingReg(email) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(pendingKey(email)) || "null");
+      if (saved && saved.email && String(saved.email).trim().toLowerCase() === String(email || "").trim().toLowerCase()) return saved;
+      const old = JSON.parse(localStorage.getItem("rt_pending_reg") || "null");
+      if (old && (!old.email || String(old.email).trim().toLowerCase() === String(email || "").trim().toLowerCase())) return old;
+    } catch (e) {}
+    return null;
+  }
+  function clearPendingReg(email) {
+    try {
+      localStorage.removeItem(pendingKey(email));
+      const old = JSON.parse(localStorage.getItem("rt_pending_reg") || "null");
+      if (old && (!old.email || String(old.email).trim().toLowerCase() === String(email || "").trim().toLowerCase())) localStorage.removeItem("rt_pending_reg");
+    } catch (e) {}
+  }
+
+  function renderExistingEmail() {
+    return '<div class="card status-center"><div class="em-ico">' + icon("info") + '</div>' +
+      '<h2 class="card-title">' + esc(L("E-mel sudah berdaftar", "Email already registered")) + '</h2>' +
+      '<p class="muted" style="overflow-wrap:anywhere"><strong>' + esc(state.existingEmail) + '</strong></p>' +
+      '<p class="muted">' + esc(L("E-mel ini sudah berdaftar (mungkin akaun M-CORE). Sila log masuk guna kata laluan sedia ada, atau tekan Lupa kata laluan.", "This email is already registered (possibly an M-CORE account). Please log in with your existing password, or tap Forgot password.")) + '</p>' +
+      '<button type="button" class="btn btn-cta btn-full" id="existingLogin" style="margin-top:16px">' + esc(L("Log Masuk", "Log In")) + '</button>' +
+      '<button type="button" class="btn btn-outline btn-full" id="existingForgot" style="margin-top:10px">' + esc(L("Lupa kata laluan", "Forgot password")) + '</button></div>';
+  }
+  function bindExistingEmail() {
+    document.getElementById("existingLogin").addEventListener("click", () => {
+      const email = state.existingEmail;
+      state.existingEmail = ""; state.authMode = "login"; render();
+      const input = document.getElementById("lEmail");
+      if (input) input.value = email;
+    });
+    document.getElementById("existingForgot").addEventListener("click", () => {
+      recovery.email = state.existingEmail;
+      recovery.forgot = true; recovery.sent = false;
+      render();
+    });
+  }
+
   function renderConfirmEmail() {
     return '<div class="card status-center"><div class="em-ico">' + icon("checkCircle") + '</div>' +
       '<h2 class="card-title">' + esc(L("Sahkan e-mel anda", "Confirm your email")) + '</h2>' +
@@ -438,6 +481,7 @@
     if (!state.session) {
       if (recovery.forgot) return { screen: "forgot" };
       if (state.confirmEmail) return { screen: "confirm" };
+      if (state.existingEmail) return { screen: "existing" };
       return { screen: state.authMode === "signup" ? "signup" : "login" };
     }
     if (!state.activeMembership) return { screen: "complete" };
@@ -451,7 +495,7 @@
   function sameRoute(a, b) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b); }
   function rootRoute(r) {
     if (r.screen === "app") return { screen: "app", tab: "home", sub: null, form: null };
-    if (["login", "signup", "forgot", "confirm"].includes(r.screen)) return { screen: "login" };
+    if (["login", "signup", "forgot", "confirm", "existing"].includes(r.screen)) return { screen: "login" };
     return r;
   }
   function navUrl(r) {
@@ -519,6 +563,7 @@
         state.authMode = r.screen === "signup" ? "signup" : "login";
         recovery.forgot = r.screen === "forgot";
         if (r.screen !== "confirm") state.confirmEmail = "";
+        if (r.screen !== "existing") state.existingEmail = "";
         recovery.active = false; recovery.done = false; recovery.error = "";
       } else {
         render();
@@ -631,6 +676,7 @@
       return;
     }
     if (!state.session && state.confirmEmail) { main.innerHTML = renderConfirmEmail(); bindConfirmEmail(); return; }
+    if (!state.session && state.existingEmail) { main.innerHTML = renderExistingEmail(); bindExistingEmail(); return; }
     if (!state.session) { main.innerHTML = renderAuth(); bindAuthEvents(); return; }
     if (!state.activeMembership) { main.innerHTML = renderCompleteProfile(); bindCompleteProfileEvents(); return; }
     if (state.activeMembership.status !== "approved") {
@@ -747,8 +793,10 @@
           try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e2) {}
           await bootSession();
         } else {
-          localStorage.setItem("rt_pending_reg", JSON.stringify({ krtId, fullName, unitAddress, phone, pdpa, email }));
-          state.confirmEmail = email;
+          savePendingReg({ krtId, fullName, unitAddress, phone, pdpa, email });
+          const existing = !!(data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+          state.existingEmail = existing ? email : "";
+          state.confirmEmail = existing ? "" : email;
           state.authMode = "login";
           render();
           window.scrollTo({ top: 0, behavior: "instant" });
@@ -791,7 +839,7 @@
           p_phone: document.getElementById("pPhone").value.trim(),
           p_pdpa_consent: document.getElementById("pPdpa").checked
         });
-        try { localStorage.removeItem("rt_pending_reg"); } catch (e2) {}
+        clearPendingReg(state.session?.user?.email);
         if (state.session?.user?.user_metadata?.rt_registration) {
           try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e3) {}
         }
@@ -2023,14 +2071,14 @@
         if (me.memberships.length === 0) {
           const u = state.session.user || {};
           let local = null;
-          try { local = JSON.parse(localStorage.getItem("rt_pending_reg") || "null"); } catch (e) {}
+          try { local = readPendingReg(u.email); } catch (e) {}
           const matching = local && local.email && String(local.email).toLowerCase() === String(u.email || "").toLowerCase();
           const p = (u.user_metadata && u.user_metadata.rt_registration) || (matching ? local : null);
           if (p && p.krtId) {
             state.pendingProfile = p;
             try {
               await rpc("rt_register_member", { p_krt_id: p.krtId, p_full_name: p.fullName, p_unit_address: p.unitAddress, p_phone: p.phone, p_pdpa_consent: p.pdpa });
-              localStorage.removeItem("rt_pending_reg");
+              clearPendingReg(u.email);
               me = await rpc("rt_get_me");
               state.pendingProfile = null;
               try { await sb.auth.updateUser({ data: { rt_registration: null } }); } catch (e) {}
