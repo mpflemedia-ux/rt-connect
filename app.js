@@ -513,16 +513,27 @@
   function renderCompleteProfile() {
     const preKrt2 = (state.deepLink && state.deepLink.krtId) || (state.krts[0] && state.krts[0].id);
     const krtOptions = state.krts.map((k) => '<option value="' + esc(k.id) + '"' + (k.id === preKrt2 ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>').join("");
-    return '<div class="card"><div class="eyebrow">RT Connect</div><h2 class="card-title" style="margin-top:4px">' + esc(t("needProfile")) + '</h2><form id="profileForm">' +
+    const email = (state.session && state.session.user && state.session.user.email) || "";
+    const account = '<div class="pending-info small" style="margin-bottom:14px;overflow-wrap:anywhere">' + esc(L("Anda log masuk sebagai", "You are signed in as")) + ' <strong>' + esc(email) + '</strong></div>';
+    const exit = '<button type="button" class="btn btn-outline btn-full" id="completeRetry" style="margin-top:10px">' + icon("refresh","ic-sm") + esc(L("Semak semula keahlian", "Check membership again")) + '</button>' +
+      '<button type="button" class="btn btn-outline btn-full" id="completeSignout" style="margin-top:10px">' + icon("logout","ic-sm") + esc(L("Log Keluar / Tukar Akaun", "Log Out / Switch Account")) + '</button>';
+    if (state.membershipError) {
+      return '<div class="card"><div class="eyebrow">RT Connect</div><h2 class="card-title" style="margin-top:4px">' + esc(L("Gagal memuatkan keahlian", "Could not load membership")) + '</h2>' + account +
+        '<p class="muted">' + esc(state.membershipError) + '</p>' + exit + '</div>';
+    }
+    return '<div class="card"><div class="eyebrow">RT Connect</div><h2 class="card-title" style="margin-top:4px">' + esc(t("needProfile")) + '</h2>' + account +
+      '<p class="muted small">' + esc(L("Akaun ini belum didaftarkan dalam mana-mana KRT. Jika anda sudah menjadi ahli, log keluar dan masuk dengan e-mel yang betul.", "This account is not registered with any KRT. If you are already a member, log out and sign in with the correct email.")) + '</p><form id="profileForm">' +
       '<div class="field"><label for="pKrt">' + esc(t("chooseKrt")) + '</label><select id="pKrt" required>' + krtOptions + '</select></div>' +
       '<div class="field"><label for="pName">' + esc(t("fullName")) + '</label><input id="pName" type="text" required /></div>' +
       '<div class="field"><label for="pUnit">' + esc(t("unitAddress")) + '</label><input id="pUnit" type="text" required /></div>' +
       '<div class="field"><label for="pPhone">' + esc(t("phone")) + '</label><input id="pPhone" type="tel" required /></div>' +
       '<div class="checkbox-row"><input id="pPdpa" type="checkbox" required /><label for="pPdpa">' + esc(t("pdpaLabel")) + '</label></div>' +
-      '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnSignup")) + '</button></form></div>';
+      '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnSignup")) + '</button></form>' + exit + '</div>';
   }
 
   function bindCompleteProfileEvents() {
+    document.getElementById("completeSignout")?.addEventListener("click", () => document.getElementById("signoutBtn").click());
+    document.getElementById("completeRetry")?.addEventListener("click", () => bootSession());
     document.getElementById("profileForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -1713,10 +1724,25 @@
         } catch (e) {}
       }
       try {
-        const me = await rpc("rt_get_me");
-        state.memberships = me.memberships || [];
-        state.activeMembership = state.memberships.find((m) => m.status === "approved") || state.memberships[0] || null;
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+        const expectedUid = state.session.user && state.session.user.id;
+        let me;
+        try { me = await rpc("rt_get_me"); }
+        catch (firstErr) { await new Promise((r) => setTimeout(r, 700)); me = await rpc("rt_get_me"); }
+        if (!me || !Array.isArray(me.memberships)) throw new Error(L("Respons keahlian tidak sah.", "Invalid membership response."));
+        if (expectedUid && me.user_id && me.user_id !== expectedUid) throw new Error(L("Sesi tidak sepadan. Sila log keluar dan log masuk semula.", "Session mismatch. Please log out and log in again."));
+        state.membershipError = "";
+        state.memberships = me.memberships;
+        const prevId = state.activeMembership && state.activeMembership.id;
+        state.activeMembership =
+          state.memberships.find((m) => m.id === prevId && m.status === "approved") ||
+          state.memberships.find((m) => m.status === "approved" && m.role === "platform_admin") ||
+          state.memberships.find((m) => m.status === "approved") ||
+          state.memberships[0] || null;
+      } catch (err) {
+        state.memberships = []; state.activeMembership = null;
+        state.membershipError = err.message || String(err);
+        showToast(t("errGeneric") + err.message, "error");
+      }
       if (state.activeMembership && state.activeMembership.status === "approved") {
         const hash = (location.hash || "").replace("#", "");
         if (["aduan", "complaints"].includes(hash)) state.tab = "complaints";
@@ -1738,13 +1764,39 @@
   });
 
   document.getElementById("signoutBtn").addEventListener("click", async () => {
-    await sb.auth.signOut();
-    state.session = null; state.activeMembership = null; state.bundle = null; state.tab = "home";
+    try {
+      const { error } = await sb.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    } catch (e) {
+      try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e2) {}
+    }
+    try { localStorage.removeItem("rt_deeplink_krt"); } catch (e) {}
+    state.session = null; state.memberships = []; state.activeMembership = null; state.bundle = null; state.tab = "home";
+    state.membershipError = ""; state.authMode = "login";
+    recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has("register")) { u.searchParams.delete("register"); u.searchParams.delete("krt"); state.deepLink = null; }
+      u.hash = "";
+      history.replaceState(null, "", u.pathname + u.search);
+    } catch (e) {}
     render();
   });
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
+    const hadController = !!navigator.serviceWorker.controller;
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || swReloading) return;
+      // Reload only on the login screen so an in-progress form is not lost.
+      if (!state.session && !recoveryVisible() && !recovery.forgot && state.authMode === "login") {
+        const typing = Array.from(document.querySelectorAll("#appMain input")).some((i) => i.value);
+        if (!typing) { swReloading = true; location.reload(); }
+      }
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+    });
   }
 
   bootSession();
