@@ -3,24 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>RT Connect — Rukun Tetangga</title>
+  <title>RT Connect — KRT Kg Sg Penchala</title>
   <meta name="description" content="Aplikasi komuniti percuma untuk Kawasan Rukun Tetangga (KRT) Malaysia." />
-  <meta name="theme-color" content="#0F2A4A" />
+  <meta name="theme-color" content="#312E71" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="logo-mark" aria-hidden="true"><span>RT</span></span>
+        <img class="brand-logo" src="icons/logo-rt.png" alt="Logo Rukun Tetangga KRT Kg Sg Penchala" />
         <div class="brand-text">
           <div class="brand-title" id="brandTitle">RT Connect</div>
           <div class="brand-sub" id="brandSub">Komuniti Rukun Tetangga Digital</div>
@@ -44,8 +45,9 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=2"></script>
-  <script src="i18n.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="vendor/qrcode.js?v=3"></script>
+  <script src="config.js?v=3"></script>
+  <script src="i18n.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

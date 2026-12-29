@@ -4,5 +4,5 @@ window.RT_CONFIG = {
   supabaseKey: "sb_publishable_GX_WdKJyUjPkstIOdcs_Fw_NRJYek3D",
   storageBucket: "rt-complaints",
   appName: "RT Connect",
-  version: "1.0.0"
+  version: "1.1.0"
 };

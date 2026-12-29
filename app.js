@@ -176,8 +176,8 @@
 
   function updateHeader() {
     const m = state.activeMembership;
-    document.getElementById("brandTitle").textContent = m && m.krt_name ? m.krt_name : CFG.appName;
-    document.getElementById("brandSub").textContent = m && m.krt_area ? m.krt_area : t("appTagline");
+    document.getElementById("brandTitle").textContent = m && m.krt_name ? (m.krt_short_name || m.krt_name) : "KRT Kg Sg Penchala";
+    document.getElementById("brandSub").textContent = m && m.krt_name ? "RT Connect • " + (m.krt_area || "") : t("appTagline");
     const langBtn = document.getElementById("langToggle");
     langBtn.innerHTML = icon("globe", "ic-sm") + "<span>" + (state.lang === "ms" ? "EN" : "BM") + "</span>";
     const signoutBtn = document.getElementById("signoutBtn");
@@ -240,6 +240,19 @@
         state.notices = await rpc("rt_list_notices", { p_krt_id: krtId });
       } else if (tab === "biz") {
         state.businesses = await rpc("rt_list_businesses", { p_krt_id: krtId, p_include_pending: false });
+      } else if (tab === "srs") {
+        state.srs = await rpc("rt_list_srs_shifts", { p_krt_id: krtId });
+        if (isCommittee()) { try { state.members = await rpc("rt_list_members", { p_krt_id: krtId }); } catch (e) { state.members = []; } }
+      } else if (tab === "about") {
+        state.about = await rpc("rt_get_about", { p_krt_id: krtId });
+      } else if (tab === "garden") {
+        state.garden = await rpc("rt_list_garden", { p_krt_id: krtId });
+      } else if (tab === "legal") {
+        state.legal = await rpc("rt_list_legal", { p_krt_id: krtId });
+      } else if (tab === "poster" && isCommittee()) {
+        state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
+      } else if (tab === "profile") {
+        state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
       } else if (tab === "ajk" && isCommittee()) {
         state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
         if (state.ajkSub === "cases") {
@@ -276,16 +289,22 @@
     else if (state.tab === "sos") { main.innerHTML = renderSos(); bindSosEvents(); }
     else if (state.tab === "profile") { main.innerHTML = renderProfile(); bindProfileEvents(); }
     else if (state.tab === "ajk" && isCommittee()) { main.innerHTML = renderAjk(); bindAjkEvents(); }
+    else if (state.tab === "srs") { main.innerHTML = renderSrs(); bindSrsEvents(); bindGoEvents(); }
+    else if (state.tab === "about") { main.innerHTML = renderAbout(); bindAboutEvents(); bindGoEvents(); }
+    else if (state.tab === "garden") { main.innerHTML = renderGarden(); bindGardenEvents(); bindGoEvents(); }
+    else if (state.tab === "legal") { main.innerHTML = renderLegal(); bindLegalEvents(); bindGoEvents(); }
+    else if (state.tab === "poster" && isCommittee()) { main.innerHTML = renderPoster(); bindPosterEvents(); bindGoEvents(); }
     else { main.innerHTML = renderHome(); bindHomeEvents(); }
   }
 
   function renderAuth() {
+    const preKrt = (state.deepLink && state.deepLink.krtId) || (state.krts[0] && state.krts[0].id);
     const krtOptions = state.krts.map((k) =>
-      '<option value="' + esc(k.id) + '">' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>'
+      '<option value="' + esc(k.id) + '"' + (k.id === preKrt ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>'
     ).join("");
     const isLogin = state.authMode === "login";
     return '<div class="auth-wrap">' +
-      '<div class="auth-hero"><span class="logo-mark" aria-hidden="true"><span>RT</span></span>' +
+      '<div class="auth-hero"><span class="auth-logo-wrap"><img class="auth-logo" src="' + LOCKUP_SRC + '" alt="Logo Rukun Tetangga KRT Kg Sg Penchala" /></span>' +
       '<h1>' + esc(t("authHeroTitle")) + '</h1><p>' + esc(t("authHeroSub")) + '</p></div>' +
       '<div class="card auth-card">' +
       '<div class="seg-tabs">' +
@@ -363,7 +382,8 @@
   }
 
   function renderCompleteProfile() {
-    const krtOptions = state.krts.map((k) => '<option value="' + esc(k.id) + '">' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>').join("");
+    const preKrt2 = (state.deepLink && state.deepLink.krtId) || (state.krts[0] && state.krts[0].id);
+    const krtOptions = state.krts.map((k) => '<option value="' + esc(k.id) + '"' + (k.id === preKrt2 ? " selected" : "") + '>' + esc(k.name) + (k.area ? " — " + esc(k.area) : "") + '</option>').join("");
     return '<div class="card"><div class="eyebrow">RT Connect</div><h2 class="card-title" style="margin-top:4px">' + esc(t("needProfile")) + '</h2><form id="profileForm">' +
       '<div class="field"><label for="pKrt">' + esc(t("chooseKrt")) + '</label><select id="pKrt" required>' + krtOptions + '</select></div>' +
       '<div class="field"><label for="pName">' + esc(t("fullName")) + '</label><input id="pName" type="text" required /></div>' +
@@ -447,12 +467,17 @@
       '<div class="section-head"><span class="eyebrow">' + esc(t("myRecentComplaints")) + '</span><button type="button" class="link-btn" data-go="complaints">' + esc(t("seeAll")) + icon("chevronRight", "ic-sm") + '</button></div>' +
       (mine.length ? '<div class="card flush">' + mine.map((c) =>
         '<button type="button" class="cmp-row" data-go="complaints"><span class="cr-main"><span class="cr-title" style="display:block">' + esc(c.title) + '</span><span class="cr-meta" style="display:block">' + esc(c.ref_no) + ' • ' + esc(fmtDate(c.created_at)) + '</span></span>' + statusBadge(c.status) + '</button>'
-      ).join("") + '</div>' : emptyState("clipboard", t("noComplaints")));
+      ).join("") + '</div>' : emptyState("clipboard", t("noComplaints"))) +
+      communityTilesHtml() +
+      contactCardHtml(b && b.krt);
   }
 
+  function bindGoEvents() {
+    document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => { if (el.dataset.from) state.srsFrom = el.dataset.from; else if (el.dataset.go === "srs") state.srsFrom = null; switchTab(el.dataset.go); }));
+  }
   function bindHomeEvents() {
     document.getElementById("homeSosBanner")?.addEventListener("click", () => switchTab("sos"));
-    document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => switchTab(el.dataset.go)));
+    bindGoEvents();
   }
 
   function renderComplaints() {
@@ -674,6 +699,15 @@
       '<a class="sos-row" href="tel:999"><span class="sr-ico">' + icon("phone") + '</span><span class="sr-txt"><strong>' + esc(t("sos999")) + '</strong><span>' + esc(t("tapToCall")) + '</span></span><span class="sos-num">999</span></a>' +
       '<a class="sos-row fire" href="tel:994"><span class="sr-ico">' + icon("flame") + '</span><span class="sr-txt"><strong>' + esc(t("sos994")) + '</strong><span>' + esc(t("tapToCall")) + '</span></span><span class="sos-num">994</span></a>' +
       '<a class="sos-row police" href="tel:' + esc(cleanTel(policePhone)) + '"><span class="sr-ico">' + icon("shield") + '</span><span class="sr-txt"><strong>' + esc(policeName) + '</strong><span>' + esc(t("tapToCall")) + '</span></span><span class="sos-num">' + esc(policePhone) + '</span></a>' +
+      (function () {
+        const kk = (state.bundle && state.bundle.krt) || {};
+        const cc = Array.isArray(kk.complaint_contacts) ? kk.complaint_contacts.slice() : [];
+        if (kk.contact_phone) cc.push({ name: kk.short_name || kk.name, phone: kk.contact_phone, label: t("pageContact") });
+        if (!cc.length) return "";
+        return '<div class="section-head"><span class="eyebrow">' + esc(t("krtComplaintLines")) + '</span></div><div class="card">' +
+          cc.map((c) => '<div class="contact-row"><span class="avatar">' + initials(c.name || "KRT") + '</span><div class="ci"><strong>' + esc(c.name || "KRT") + '</strong><div class="muted small">' + esc(c.label || t("complaintLine")) + ' • ' + esc(c.phone) + '</div></div>' +
+          '<div style="display:flex;gap:8px"><a class="icon-action" href="tel:' + esc(cleanTel(c.phone)) + '" aria-label="' + esc(t("callNow")) + '">' + icon("phone") + '</a><a class="icon-action wa" target="_blank" rel="noopener" href="https://wa.me/' + esc(cleanWa(c.phone)) + '" aria-label="WhatsApp">' + icon("message") + '</a></div></div>').join("") + '</div>';
+      })() +
       '<div class="section-head"><span class="eyebrow">' + esc(t("sosCommittee")) + '</span></div>' +
       '<div class="card">' +
       (contacts.length ? contacts.map((c) =>
@@ -701,6 +735,15 @@
       '<div class="info-row"><span class="k">' + icon("phone", "ic-sm") + esc(t("phone")).replace(/\s*\(.*\)$/, "") + '</span><span class="v">' + esc(m.phone) + '</span></div>' +
       (email ? '<div class="info-row"><span class="k">' + icon("user", "ic-sm") + esc(t("email")) + '</span><span class="v">' + esc(email) + '</span></div>' : "") +
       '</div>' +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("communitySection")) + '</span></div>' +
+      '<div class="card flush">' +
+      '<button type="button" class="list-action" data-go="srs"><span class="la-ico">' + icon("shieldCheck") + '</span><span class="la-txt">' + esc(t("srsTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="garden"><span class="la-ico green">' + icon("leaf") + '</span><span class="la-txt">' + esc(t("gardenTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="about"><span class="la-ico"><img src="' + LOGO_SRC + '" alt="" class="la-logo" /></span><span class="la-txt">' + esc(t("aboutKrt")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="legal"><span class="la-ico amber">' + icon("scale") + '</span><span class="la-txt">' + esc(t("legalTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '</div>' +
+      contactCardHtml(krtInfo()) +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("settingsShort")) + '</span></div>' +
       '<div class="card flush">' +
       '<button type="button" class="list-action" id="profileSos"><span class="la-ico red">' + icon("siren") + '</span><span class="la-txt">' + esc(t("sosTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" id="profileLang"><span class="la-ico">' + icon("globe") + '</span><span class="la-txt">' + esc(t("lblLanguage")) + '</span><span class="muted small">' + esc(t("switchLang")) + '</span></button>' +
@@ -714,7 +757,7 @@
     document.getElementById("profileSos")?.addEventListener("click", () => switchTab("sos"));
     document.getElementById("profileLang")?.addEventListener("click", () => document.getElementById("langToggle").click());
     document.getElementById("profileSignout")?.addEventListener("click", () => document.getElementById("signoutBtn").click());
-    document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => switchTab(el.dataset.go)));
+    bindGoEvents();
   }
 
   function bindNoticeEvents() {
@@ -796,7 +839,8 @@
         '<div class="card"><h3 class="card-title">' + esc(t("settingsPoliceTitle")) + '</h3><form id="policeForm">' +
         '<div class="field"><label for="polName">' + esc(t("policeName")) + '</label><input id="polName" type="text" required value="' + esc(krt.emergency_police_name || "") + '" /></div>' +
         '<div class="field"><label for="polPhone">' + esc(t("policePhone")) + '</label><input id="polPhone" type="tel" required value="' + esc(krt.emergency_police_phone || "") + '" /></div>' +
-        '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>'
+        '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>' +
+        krtProfileFormHtml(krt)
       ) : "");
   }
 
@@ -814,7 +858,9 @@
       '<div class="muted small">' + esc(m.unit_address) + ' • ' + esc(m.phone) + '</div></div></div>' +
       '<div class="field" style="margin-top:12px;margin-bottom:4px"><label class="small" for="m-role-' + esc(m.id) + '">' + esc(t("lblRole")) + '</label><select id="m-role-' + esc(m.id) + '" ' + (m.role === "platform_admin" ? "disabled" : "") + '>' +
       (m.role === "platform_admin" ? ["platform_admin"] : ROLES).map((r) => '<option value="' + r + '" ' + (m.role === r ? "selected" : "") + '>' + esc(t("role_" + r)) + '</option>').join("") +
-      '</select></div><div class="btn-row">' +
+      '</select></div>' +
+      (m.status === "approved" ? '<label class="checkbox-row srs-toggle"><input type="checkbox" data-m-srs="' + esc(m.id) + '" ' + (m.is_srs ? "checked" : "") + ' /><span>' + esc(t("srsMemberFlag")) + '</span></label>' : "") +
+      '<div class="btn-row">' +
       (m.status !== "approved" ? '<button type="button" class="btn btn-ok btn-sm" data-m-act="approved" data-mid="' + esc(m.id) + '">' + icon("check", "ic-sm") + esc(t("btnApprove")) + '</button>' : '<button type="button" class="btn btn-primary btn-sm" data-m-act="approved" data-mid="' + esc(m.id) + '">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button>') +
       (m.status !== "rejected" && m.role !== "platform_admin" ? '<button type="button" class="btn btn-danger btn-sm" data-m-act="rejected" data-mid="' + esc(m.id) + '">' + icon("x", "ic-sm") + esc(t("btnReject")) + '</button>' : "") +
       '</div></div>'
@@ -912,13 +958,591 @@
         showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
+    document.querySelectorAll("[data-m-srs]").forEach((cb) => cb.addEventListener("change", async () => {
+      try { await rpc("rt_set_member_srs", { p_member_id: cb.dataset.mSrs, p_is_srs: cb.checked }); showToast(t("savedOk"), "ok"); }
+      catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
+    }));
+    bindKrtProfileEvents();
     bindPhotoButtons();
+  }
+
+
+  /* ================= Round 3: Penchala branding + SRS + Tentang + D'Kebun + Info Undang-undang ================= */
+  const PENCHALA_ID = "5022cc75-bb39-4351-86e1-7c805f71ec3a";
+  const LOGO_SRC = "icons/logo-rt.png";
+  const LOCKUP_SRC = "icons/logo-rt-lockup.png";
+
+  Object.assign(ICONS, {
+    shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    facebook: '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+    scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+    qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+    printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    award: '<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    logIn: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'
+  });
+
+  Object.assign(state, {
+    srs: null, about: null, garden: null, legal: null,
+    srsEdit: null, srsForm: false, ajkEdit: null, ajkForm: false, gardenEdit: null, gardenForm: false, legalEdit: null, legalForm: false,
+    deepLink: null
+  });
+
+  function krtInfo() {
+    const b = state.bundle;
+    if (b && b.krt && state.activeMembership && b.krt.id === state.activeMembership.krt_id) return b.krt;
+    return null;
+  }
+  function fmtDay(d) {
+    if (!d) return "";
+    try { return new Date(d + "T00:00:00+08:00").toLocaleDateString(state.lang === "ms" ? "ms-MY" : "en-MY", { timeZone: "Asia/Kuala_Lumpur", weekday: "short", day: "2-digit", month: "short", year: "numeric" }); }
+    catch (e) { return d; }
+  }
+  function fmtTime(tm) { return tm ? String(tm).slice(0, 5) : ""; }
+  function fmtTimeIso(iso) {
+    if (!iso) return "";
+    try { return new Date(iso).toLocaleTimeString(state.lang === "ms" ? "ms-MY" : "en-MY", { timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; }
+  }
+  function galleryUrl(path) {
+    if (!path) return "";
+    return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
+  function backBtn(target) {
+    return '<button type="button" class="btn btn-ghost btn-sm" data-go="' + (target || "home") + '" style="margin-bottom:12px">' + icon("chevronLeft", "ic-sm") + esc(target === "ajk" ? t("navAjk") : t("navHome")) + '</button>';
+  }
+  function todayStr() {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
+  }
+  function getGps() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }), () => resolve(null), { timeout: 8000, maximumAge: 60000 });
+    });
+  }
+  async function uploadGalleryFile(file, krtId) {
+    if (!file) return null;
+    if (file.size > 5 * 1024 * 1024) throw new Error(t("photoTooBig"));
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const path = krtId + "/" + crypto.randomUUID() + "." + ext;
+    const { error } = await sb.storage.from("rt-gallery").upload(path, file, { upsert: false, contentType: file.type || "image/jpeg" });
+    if (error) throw error;
+    return path;
+  }
+  function downloadCsv(name, headers, rows) {
+    const csvCell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const lines = [headers.map(csvCell).join(",")].concat(rows.map((r) => r.map(csvCell).join(",")));
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------- Contact / social card ---------- */
+  function contactCardHtml(k) {
+    if (!k) return "";
+    const cc = Array.isArray(k.complaint_contacts) ? k.complaint_contacts : [];
+    const hasAny = k.contact_phone || k.email || k.facebook_url || k.tiktok_url || cc.length;
+    if (!hasAny) return "";
+    const row = (href, ico, cls, label, val, ext) =>
+      '<a class="list-action" href="' + esc(href) + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + '><span class="la-ico ' + (cls || "") + '">' + icon(ico) + '</span><span class="la-txt">' + esc(label) + '<span class="la-sub">' + esc(val) + '</span></span>' + icon(ext ? "external" : "chevronRight", "ic-sm") + '</a>';
+    return '<div class="section-head"><span class="eyebrow">' + esc(t("contactSocial")) + '</span></div>' +
+      '<div class="card flush">' +
+      (k.contact_phone ? row("tel:" + cleanTel(k.contact_phone), "phone", "", t("pageContact"), k.contact_phone) : "") +
+      cc.map((c) => row("tel:" + cleanTel(c.phone), "phone", "red", (c.label || t("complaintLine")) + (c.name ? " — " + c.name : ""), c.phone)).join("") +
+      (k.email ? row("mailto:" + k.email, "mail", "", t("emailLabel"), k.email) : "") +
+      (safeUrl(k.facebook_url) ? row(safeUrl(k.facebook_url), "facebook", "fb", "Facebook", t("fbPageName"), true) : "") +
+      (safeUrl(k.tiktok_url) ? row(safeUrl(k.tiktok_url), "music", "tt", "TikTok", "@" + (safeUrl(k.tiktok_url).split("@")[1] || "").replace(/\/$/, ""), true) : "") +
+      '</div>' +
+      '<button type="button" class="card about-mini" data-go="about"><img src="' + LOGO_SRC + '" alt="" class="about-mini-logo" /><span><strong>' + esc(t("aboutKrt")) + '</strong><span class="muted small" style="display:block">' + esc(k.recognition || t("aboutShort")) + '</span></span>' + icon("chevronRight", "ic-sm") + '</button>';
+  }
+
+  function communityTilesHtml() {
+    return '<div class="section-head"><span class="eyebrow">' + esc(t("communitySection")) + '</span></div>' +
+      '<div class="quick-grid comm-grid">' +
+      '<button type="button" class="quick-tile" data-go="srs"><span class="qi">' + icon("shieldCheck") + '</span><span>' + esc(t("srsTitle")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="garden"><span class="qi green">' + icon("leaf") + '</span><span>' + esc(t("gardenTitle")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="about"><span class="qi"><img src="' + LOGO_SRC + '" alt="" class="tile-logo" /></span><span>' + esc(t("aboutKrt")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="legal"><span class="qi amber">' + icon("scale") + '</span><span>' + esc(t("legalTitle")) + '</span></button>' +
+      '</div>';
+  }
+
+  /* ---------- SRS roster ---------- */
+  function shiftShareText(s, krtName) {
+    return "*" + t("srsTitle") + " — " + krtName + "*\n" + fmtDay(s.shift_date) + ", " + fmtTime(s.start_time) + "–" + fmtTime(s.end_time) + "\n" + t("srsLocation") + ": " + s.location + "\n" + t("srsType") + ": " + s.shift_type + "\n" + t("srsSlots") + ": " + s.filled + "/" + s.slots_needed + (s.notes ? "\n" + s.notes : "");
+  }
+  function renderSrsForm(s) {
+    s = s || {};
+    return '<div class="card"><h3 class="card-title">' + esc(s.id ? t("srsEditShift") : t("srsNewShift")) + '</h3><form id="srsForm">' +
+      '<input type="hidden" id="srsId" value="' + esc(s.id || "") + '" />' +
+      '<div class="field"><label for="srsDate">' + esc(t("srsDate")) + '</label><input id="srsDate" type="date" required value="' + esc(s.shift_date || todayStr()) + '" /></div>' +
+      '<div class="two-col"><div class="field"><label for="srsStart">' + esc(t("srsStart")) + '</label><input id="srsStart" type="time" required value="' + esc(fmtTime(s.start_time) || "21:00") + '" /></div>' +
+      '<div class="field"><label for="srsEnd">' + esc(t("srsEnd")) + '</label><input id="srsEnd" type="time" required value="' + esc(fmtTime(s.end_time) || "23:00") + '" /></div></div>' +
+      '<div class="field"><label for="srsLoc">' + esc(t("srsLocation")) + '</label><input id="srsLoc" type="text" required list="srsLocList" value="' + esc(s.location || "") + '" placeholder="Penchala Avenue" /><datalist id="srsLocList"><option value="Penchala Avenue"></option><option value="The Agem"></option><option value="GGR x KRT"></option></datalist></div>' +
+      '<div class="two-col"><div class="field"><label for="srsType">' + esc(t("srsType")) + '</label><input id="srsType" type="text" list="srsTypeList" value="' + esc(s.shift_type || "Rondaan") + '" /><datalist id="srsTypeList"><option value="Rondaan"></option><option value="Traffic"></option><option value="Rondaan Motosikal"></option></datalist></div>' +
+      '<div class="field"><label for="srsSlots">' + esc(t("srsSlotsNeeded")) + '</label><input id="srsSlots" type="number" min="1" max="50" value="' + esc(s.slots_needed || 4) + '" /></div></div>' +
+      '<div class="field"><label for="srsNotes">' + esc(t("srsNotes")) + '</label><textarea id="srsNotes" rows="2">' + esc(s.notes || "") + '</textarea></div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="srsCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>';
+  }
+  function renderSrs() {
+    const d = state.srs || { shifts: [], is_committee: false, is_srs: false };
+    const comm = isCommittee();
+    const krtName = state.activeMembership.krt_short_name || state.activeMembership.krt_name;
+    const today = todayStr();
+    const shifts = d.shifts || [];
+    const mine = shifts.filter((s) => s.mine);
+    const upcoming = shifts.filter((s) => s.shift_date >= today && (comm || !s.mine));
+    const past = shifts.filter((s) => s.shift_date < today).reverse();
+    const approvedSrs = (state.members || []).filter((m) => m.status === "approved" && (m.is_srs || ["ajk", "bendahari", "setiausaha", "pengerusi"].includes(m.role)));
+
+    const card = (s) => {
+      const full = s.filled >= s.slots_needed;
+      const isPast = s.shift_date < today;
+      const su = s.signups || [];
+      let actions = "";
+      if (s.mine) {
+        if (!s.mine.check_in_at) actions += '<button type="button" class="btn btn-ok btn-sm" data-srs-check="in" data-sid="' + esc(s.id) + '">' + icon("logIn", "ic-sm") + esc(t("srsCheckIn")) + '</button>';
+        else if (!s.mine.check_out_at) actions += '<button type="button" class="btn btn-primary btn-sm" data-srs-check="out" data-sid="' + esc(s.id) + '">' + icon("logOut", "ic-sm") + esc(t("srsCheckOut")) + '</button>';
+        if (!s.mine.check_in_at) actions += '<button type="button" class="btn btn-outline btn-sm" data-srs-cancel="' + esc(s.id) + '">' + esc(t("srsCancelSignup")) + '</button>';
+      } else if (!isPast && d.is_srs && !full) {
+        actions += '<button type="button" class="btn btn-cta btn-sm" data-srs-join="' + esc(s.id) + '">' + icon("plus", "ic-sm") + esc(t("srsJoin")) + '</button>';
+      }
+      actions += '<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shiftShareText(s, krtName)) + '">' + icon("share", "ic-sm") + esc(t("shareWa")) + '</a>';
+      if (comm) {
+        actions += '<button type="button" class="btn btn-outline btn-sm" data-srs-edit="' + esc(s.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-srs-del="' + esc(s.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button>';
+      }
+      const mineStatus = s.mine ? '<div class="srs-mine">' + icon("checkCircle", "ic-sm") + esc(t("srsYouJoined")) +
+        (s.mine.check_in_at ? ' • ' + esc(t("srsCheckedIn")) + ' ' + esc(fmtTimeIso(s.mine.check_in_at)) : "") +
+        (s.mine.check_out_at ? ' • ' + esc(t("srsCheckedOut")) + ' ' + esc(fmtTimeIso(s.mine.check_out_at)) : "") + '</div>' : "";
+      let people = "";
+      if (su.length) {
+        people = '<div class="srs-people">' + su.map((p) => '<div class="srs-person"><span class="avatar sm">' + initials(p.full_name) + '</span><span style="flex:1;min-width:0">' + esc(p.full_name) +
+          (comm ? '<span class="muted small" style="display:block">' + (p.check_in_at ? esc(t("srsCheckedIn")) + " " + esc(fmtTimeIso(p.check_in_at)) : esc(t("srsNotCheckedIn"))) + (p.check_out_at ? " • " + esc(t("srsCheckedOut")) + " " + esc(fmtTimeIso(p.check_out_at)) : "") + (p.check_in_lat != null ? ' • <a href="https://maps.google.com/?q=' + p.check_in_lat + ',' + p.check_in_lng + '" target="_blank" rel="noopener">GPS</a>' : "") + '</span>' : "") +
+          '</span>' + (comm ? '<button type="button" class="icon-action" data-srs-remove="' + esc(p.id) + '" data-sid="' + esc(s.id) + '" aria-label="' + esc(t("btnDelete")) + '">' + icon("x", "ic-sm") + '</button>' : "") + '</div>').join("") + '</div>';
+      }
+      let assign = "";
+      if (comm && !isPast) {
+        const opts = approvedSrs.filter((m) => !su.some((p) => p.full_name === m.full_name)).map((m) => '<option value="' + esc(m.id) + '">' + esc(m.full_name) + (m.is_srs ? " (SRS)" : "") + '</option>').join("");
+        assign = '<div class="assign-row"><select class="input-plain" id="srs-assign-' + esc(s.id) + '" aria-label="' + esc(t("srsAssign")) + '"><option value="">' + esc(t("srsAssign")) + '</option>' + opts + '</select><button type="button" class="btn btn-primary btn-sm" data-srs-assign="' + esc(s.id) + '">' + icon("plus", "ic-sm") + '</button></div>';
+      }
+      return '<div class="card srs-card' + (s.mine ? " is-mine" : "") + '"><div class="row" style="align-items:flex-start"><div class="srs-date"><b>' + esc(String(s.shift_date).slice(8, 10)) + '</b><span>' + esc(fmtDay(s.shift_date).split(",")[0]) + '</span></div>' +
+        '<div style="flex:1;min-width:0"><div class="row"><strong>' + esc(s.location) + '</strong><span class="badge badge-primary badge-nodot">' + esc(s.shift_type) + '</span></div>' +
+        '<div class="muted small">' + esc(fmtDay(s.shift_date)) + ' • ' + esc(fmtTime(s.start_time)) + '–' + esc(fmtTime(s.end_time)) + '</div>' +
+        '<div class="small" style="margin-top:4px"><span class="badge ' + (full ? "badge-ok" : "badge-warn") + '">' + s.filled + '/' + s.slots_needed + ' ' + esc(t("srsFilled")) + '</span></div>' +
+        (s.notes ? '<p class="small" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : "") + '</div></div>' +
+        mineStatus + people + assign + '<div class="btn-row">' + actions + '</div></div>';
+    };
+
+    return backBtn(state.srsFrom === "ajk" ? "ajk" : "home") +
+      pageHead(t("communitySection"), esc(t("srsTitle")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="srsNewBtn">' + icon("plus", "ic-sm") + esc(t("srsNewShift")) + '</button>' : "", t("srsSub")) +
+      (!d.is_srs ? '<div class="note-box">' + icon("info", "ic-sm") + '<span>' + esc(t("srsNotMember")) + '</span></div>' : "") +
+      (comm && state.srsForm ? renderSrsForm(state.srsEdit) : "") +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("srsMyDuties")) + '</span></div>' +
+      (mine.length ? mine.map(card).join("") : emptyState("shieldCheck", t("srsNoDuties"))) +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("srsUpcoming")) + '</span>' + (comm ? '<button type="button" class="link-btn" id="srsCsvBtn">' + icon("download", "ic-sm") + esc(t("srsExport")) + '</button>' : "") + '</div>' +
+      (upcoming.length ? upcoming.map(card).join("") : emptyState("calendar", t("srsNoShifts"))) +
+      (past.length ? '<div class="section-head"><span class="eyebrow">' + esc(t("srsPast")) + '</span></div>' + past.map(card).join("") : "");
+  }
+
+  function bindSrsEvents() {
+    const reload = async () => { await loadTabData("srs"); render(); };
+    document.getElementById("srsNewBtn")?.addEventListener("click", () => { state.srsForm = true; state.srsEdit = null; render(); window.scrollTo(0, 0); });
+    document.getElementById("srsCancelForm")?.addEventListener("click", () => { state.srsForm = false; state.srsEdit = null; render(); });
+    document.querySelectorAll("[data-srs-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.srsEdit = (state.srs.shifts || []).find((s) => s.id === b.dataset.srsEdit) || null; state.srsForm = true; render(); window.scrollTo(0, 0);
+    }));
+    document.getElementById("srsForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await rpc("rt_save_srs_shift", {
+          p_krt_id: state.activeMembership.krt_id, p_shift_id: document.getElementById("srsId").value || null,
+          p_shift_date: document.getElementById("srsDate").value, p_start_time: document.getElementById("srsStart").value, p_end_time: document.getElementById("srsEnd").value,
+          p_location: document.getElementById("srsLoc").value.trim(), p_shift_type: document.getElementById("srsType").value.trim(),
+          p_slots_needed: Number(document.getElementById("srsSlots").value) || 4, p_notes: document.getElementById("srsNotes").value.trim()
+        });
+        state.srsForm = false; state.srsEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-srs-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_srs_shift", { p_shift_id: b.dataset.srsDel }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-srs-join]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await rpc("rt_srs_signup", { p_shift_id: b.dataset.srsJoin, p_member_id: null }); showToast(t("srsJoinedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); b.disabled = false; }
+    }));
+    document.querySelectorAll("[data-srs-cancel]").forEach((b) => b.addEventListener("click", async () => {
+      try { await rpc("rt_srs_cancel", { p_shift_id: b.dataset.srsCancel, p_signup_id: null }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-srs-remove]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_srs_cancel", { p_shift_id: b.dataset.sid, p_signup_id: b.dataset.srsRemove }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-srs-assign]").forEach((b) => b.addEventListener("click", async () => {
+      const mid = document.getElementById("srs-assign-" + b.dataset.srsAssign).value;
+      if (!mid) return;
+      try { await rpc("rt_srs_signup", { p_shift_id: b.dataset.srsAssign, p_member_id: mid }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-srs-check]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true; b.textContent = t("srsGettingGps");
+      const gps = await getGps();
+      try {
+        await rpc("rt_srs_check", { p_shift_id: b.dataset.sid, p_action: b.dataset.srsCheck, p_lat: gps ? gps.lat : null, p_lng: gps ? gps.lng : null });
+        showToast((b.dataset.srsCheck === "in" ? t("srsCheckedIn") : t("srsCheckedOut")) + (gps ? " (GPS)" : ""), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); await reload(); }
+    }));
+    document.getElementById("srsCsvBtn")?.addEventListener("click", () => {
+      const rows = [];
+      for (const s of (state.srs.shifts || [])) {
+        const su = s.signups || [];
+        if (!su.length) rows.push([s.shift_date, fmtTime(s.start_time), fmtTime(s.end_time), s.location, s.shift_type, "", "", "", ""]);
+        for (const p of su) rows.push([s.shift_date, fmtTime(s.start_time), fmtTime(s.end_time), s.location, s.shift_type, p.full_name, p.phone || "", p.check_in_at ? fmtDate(p.check_in_at) : "", p.check_out_at ? fmtDate(p.check_out_at) : ""]);
+      }
+      downloadCsv("kehadiran-srs-" + todayStr() + ".csv", ["Tarikh", "Mula", "Tamat", "Lokasi", "Jenis", "Nama", "Telefon", "Daftar Masuk", "Daftar Keluar"], rows);
+    });
+  }
+
+  /* ---------- Tentang KRT ---------- */
+  function renderAbout() {
+    const d = state.about || {};
+    const k = d.krt || {};
+    const comm = isCommittee();
+    const ajk = d.ajk || [];
+    const gal = d.gallery || [];
+    const e = state.ajkEdit || {};
+    return backBtn("home") +
+      '<div class="about-hero"><img src="' + LOCKUP_SRC + '" alt="Logo ' + esc(k.name || "") + '" class="about-logo" />' +
+      '<h2>' + esc(k.name || "") + '</h2>' +
+      (k.address ? '<p class="muted small">' + icon("pin", "ic-sm") + ' ' + esc(k.address) + '</p>' : "") +
+      (k.recognition ? '<div class="recog">' + icon("award", "ic-sm") + '<span>' + esc(k.recognition) + '</span></div>' : "") + '</div>' +
+      (k.about_text ? '<div class="card"><h3 class="card-title">' + esc(t("aboutKrt")) + '</h3><p class="prewrap">' + esc(k.about_text) + '</p>' +
+        (k.chairman_name ? '<div class="info-row"><span class="k">' + icon("user", "ic-sm") + esc(t("chairman")) + '</span><span class="v">' + esc(k.chairman_name) + '</span></div>' : "") + '</div>' : "") +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("ajkList")) + '</span>' + (comm ? '<button type="button" class="link-btn" id="ajkAddBtn">' + icon("plus", "ic-sm") + esc(t("btnAdd")) + '</button>' : "") + '</div>' +
+      (comm && state.ajkForm ? '<div class="card"><form id="ajkDirForm"><input type="hidden" id="adId" value="' + esc(e.id || "") + '" />' +
+        '<div class="field"><label for="adName">' + esc(t("fullName")) + '</label><input id="adName" type="text" required value="' + esc(e.full_name || "") + '" /></div>' +
+        '<div class="field"><label for="adPos">' + esc(t("jawatan")) + '</label><input id="adPos" type="text" list="jawatanList" value="' + esc(e.jawatan || "") + '" /><datalist id="jawatanList"><option value="Pengerusi"></option><option value="Timbalan Pengerusi"></option><option value="Setiausaha"></option><option value="Bendahari"></option><option value="AJK"></option><option value="Ketua Biro"></option></datalist></div>' +
+        '<div class="field"><label for="adSort">' + esc(t("sortOrder")) + '</label><input id="adSort" type="number" value="' + esc(e.sort_order || 100) + '" /></div>' +
+        '<div class="field"><label for="adPhoto">' + esc(t("photoOptional")) + '</label><input id="adPhoto" type="file" accept="image/jpeg,image/png,image/webp" /></div>' +
+        '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="ajkCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "") +
+      (ajk.length ? '<div class="ajk-grid">' + ajk.map((a) => '<div class="card ajk-card">' +
+        (a.photo_path ? '<img class="ajk-photo" src="' + esc(galleryUrl(a.photo_path)) + '" alt="' + esc(a.full_name) + '" loading="lazy" />' : '<span class="avatar lg">' + initials(a.full_name) + '</span>') +
+        '<strong>' + esc(a.full_name) + '</strong><span class="muted small">' + esc(a.jawatan) + '</span>' +
+        (comm ? '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-outline btn-sm" data-ajk-edit="' + esc(a.id) + '">' + icon("edit", "ic-sm") + '</button><button type="button" class="btn btn-danger btn-sm" data-ajk-del="' + esc(a.id) + '">' + icon("trash", "ic-sm") + '</button></div>' : "") +
+        '</div>').join("") + '</div>' : emptyState("users", t("noAjkList"))) +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("activityGallery")) + '</span></div>' +
+      (comm ? '<div class="card"><form id="galForm"><div class="field"><label for="galPhoto">' + esc(t("uploadPhoto")) + '</label><input id="galPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></div>' +
+        '<div class="field"><label for="galCaption">' + esc(t("caption")) + '</label><input id="galCaption" type="text" maxlength="300" /></div>' +
+        '<button type="submit" class="btn btn-primary btn-full">' + icon("image", "ic-sm") + esc(t("uploadPhoto")) + '</button></form></div>' : "") +
+      (gal.length ? '<div class="gallery-grid">' + gal.map((g) => '<figure class="gal-item"><img src="' + esc(galleryUrl(g.photo_path)) + '" alt="' + esc(g.caption || t("activityGallery")) + '" loading="lazy" />' +
+        (g.caption ? '<figcaption>' + esc(g.caption) + '</figcaption>' : "") +
+        (comm ? '<button type="button" class="gal-del" data-gal-del="' + esc(g.id) + '" aria-label="' + esc(t("btnDelete")) + '">' + icon("trash", "ic-sm") + '</button>' : "") + '</figure>').join("") + '</div>' : emptyState("image", t("noGallery"))) +
+      contactCardHtml(k);
+  }
+
+  function bindAboutEvents() {
+    const reload = async () => { await loadTabData("about"); render(); };
+    const krtId = state.activeMembership.krt_id;
+    document.getElementById("ajkAddBtn")?.addEventListener("click", () => { state.ajkForm = true; state.ajkEdit = null; render(); });
+    document.getElementById("ajkCancelForm")?.addEventListener("click", () => { state.ajkForm = false; state.ajkEdit = null; render(); });
+    document.querySelectorAll("[data-ajk-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.ajkEdit = (state.about.ajk || []).find((a) => a.id === b.dataset.ajkEdit) || null; state.ajkForm = true; render();
+    }));
+    document.getElementById("ajkDirForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+      try {
+        const file = document.getElementById("adPhoto").files[0];
+        const path = file ? await uploadGalleryFile(file, krtId) : null;
+        await rpc("rt_save_ajk_entry", { p_krt_id: krtId, p_id: document.getElementById("adId").value || null, p_full_name: document.getElementById("adName").value.trim(), p_jawatan: document.getElementById("adPos").value.trim(), p_photo_path: path, p_sort_order: Number(document.getElementById("adSort").value) || 100 });
+        state.ajkForm = false; state.ajkEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    });
+    document.querySelectorAll("[data-ajk-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try {
+        const r = await rpc("rt_delete_ajk_entry", { p_id: b.dataset.ajkDel });
+        if (r && r.photo_path) { try { await sb.storage.from("rt-gallery").remove([r.photo_path]); } catch (e) {} }
+        showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.getElementById("galForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+      try {
+        const path = await uploadGalleryFile(document.getElementById("galPhoto").files[0], krtId);
+        await rpc("rt_add_gallery", { p_krt_id: krtId, p_photo_path: path, p_caption: document.getElementById("galCaption").value.trim() });
+        showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    });
+    document.querySelectorAll("[data-gal-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try {
+        const r = await rpc("rt_delete_gallery", { p_id: b.dataset.galDel });
+        if (r && r.photo_path) { try { await sb.storage.from("rt-gallery").remove([r.photo_path]); } catch (e) {} }
+        showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+  }
+
+  /* ---------- D'Kebun Komuniti ---------- */
+  function toLocalInput(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const s = d.toLocaleString("sv-SE", { timeZone: "Asia/Kuala_Lumpur" });
+    return s.slice(0, 16).replace(" ", "T");
+  }
+  function renderGarden() {
+    const d = state.garden || { posts: [] };
+    const comm = isCommittee();
+    const e = state.gardenEdit || {};
+    const posts = d.posts || [];
+    const form = comm && state.gardenForm ? '<div class="card"><h3 class="card-title">' + esc(e.id ? t("gardenEditPost") : t("gardenNewPost")) + '</h3><form id="gardenForm"><input type="hidden" id="gId" value="' + esc(e.id || "") + '" />' +
+      '<div class="field"><label for="gCrop">' + esc(t("gardenCrop")) + '</label><input id="gCrop" type="text" required list="cropList" value="' + esc(e.crop || "") + '" /><datalist id="cropList"><option value="Timun Jepun"></option><option value="Terung"></option><option value="Serai"></option><option value="Tebu Hitam"></option><option value="Kangkung"></option></datalist></div>' +
+      '<div class="field"><label for="gQty">' + esc(t("gardenQty")) + '</label><input id="gQty" type="text" value="' + esc(e.quantity || "") + '" placeholder="cth. 5 kg / 20 ikat" /></div>' +
+      '<div class="field"><label for="gPickup">' + esc(t("gardenPickup")) + '</label><input id="gPickup" type="datetime-local" value="' + esc(toLocalInput(e.pickup_at)) + '" /></div>' +
+      '<div class="field"><label for="gLoc">' + esc(t("gardenLocation")) + '</label><input id="gLoc" type="text" value="' + esc(e.location || t("gardenDefaultLoc")) + '" /></div>' +
+      '<div class="field"><label for="gNotes">' + esc(t("srsNotes")) + '</label><textarea id="gNotes" rows="2">' + esc(e.notes || "") + '</textarea></div>' +
+      (e.id ? '<div class="field"><label for="gStatus">' + esc(t("lblStatus")) + '</label><select id="gStatus"><option value="open" ' + (e.status !== "closed" ? "selected" : "") + '>' + esc(t("gardenOpen")) + '</option><option value="closed" ' + (e.status === "closed" ? "selected" : "") + '>' + esc(t("gardenClosed")) + '</option></select></div>' : "") +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="gardenCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+    const card = (p) => {
+      const reqs = p.requests || [];
+      let act = "";
+      if (p.my_status === "requested") act = '<span class="badge badge-warn">' + esc(t("gardenRequested")) + '</span><button type="button" class="btn btn-outline btn-sm" data-g-cancel="' + esc(p.id) + '">' + esc(t("btnCancel")) + '</button>';
+      else if (p.my_status === "given") act = '<span class="badge badge-ok">' + esc(t("gardenGiven")) + '</span>';
+      else if (p.status === "open") act = '<button type="button" class="btn btn-cta btn-sm" data-g-req="' + esc(p.id) + '">' + icon("leaf", "ic-sm") + esc(t("gardenRequest")) + '</button>';
+      if (comm) act += '<button type="button" class="btn btn-outline btn-sm" data-g-edit="' + esc(p.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button><button type="button" class="btn btn-danger btn-sm" data-g-del="' + esc(p.id) + '">' + icon("trash", "ic-sm") + '</button>';
+      return '<div class="card garden-card"><div class="row"><strong style="font-size:1.05rem">' + icon("leaf", "ic-sm") + ' ' + esc(p.crop) + '</strong><span class="badge ' + (p.status === "open" ? "badge-ok" : "badge-neutral") + '">' + esc(p.status === "open" ? t("gardenOpen") : t("gardenClosed")) + '</span></div>' +
+        (p.quantity ? '<div class="small" style="margin-top:4px"><b>' + esc(t("gardenQty")) + ':</b> ' + esc(p.quantity) + '</div>' : "") +
+        (p.pickup_at ? '<div class="small"><b>' + esc(t("gardenPickup")) + ':</b> ' + esc(fmtDate(p.pickup_at)) + '</div>' : "") +
+        '<div class="small muted">' + icon("pin", "ic-sm") + ' ' + esc(p.location) + '</div>' +
+        (p.notes ? '<p class="small" style="margin:6px 0 0">' + esc(p.notes) + '</p>' : "") +
+        '<div class="small muted" style="margin-top:4px">' + p.request_count + ' ' + esc(t("gardenRequestsCount")) + '</div>' +
+        (comm && reqs.length ? '<div class="srs-people">' + reqs.map((r) => '<div class="srs-person"><span class="avatar sm">' + initials(r.full_name) + '</span><span style="flex:1;min-width:0">' + esc(r.full_name || "—") + '<span class="muted small" style="display:block">' + esc(r.unit_address || "") + (r.phone ? " • " + esc(r.phone) : "") + '</span></span>' +
+          (r.status === "given" ? '<span class="badge badge-ok">' + esc(t("gardenGiven")) + '</span><button type="button" class="btn btn-ghost btn-sm" data-g-mark="requested" data-rid="' + esc(r.id) + '">' + esc(t("gardenUndo")) + '</button>'
+            : '<button type="button" class="btn btn-ok btn-sm" data-g-mark="given" data-rid="' + esc(r.id) + '">' + icon("check", "ic-sm") + esc(t("gardenMarkGiven")) + '</button>') + '</div>').join("") + '</div>' : "") +
+        '<div class="btn-row" style="align-items:center">' + act + '</div></div>';
+    };
+    return backBtn("home") +
+      pageHead(t("communitySection"), esc(t("gardenTitle")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="gardenNewBtn">' + icon("plus", "ic-sm") + esc(t("gardenNewPost")) + '</button>' : "") +
+      '<div class="card garden-about"><div class="ga-ico">' + icon("leaf") + '</div><p class="prewrap" style="margin:0">' + esc(d.garden_about || t("gardenAboutFallback")) + '</p></div>' +
+      form +
+      '<div class="section-head"><span class="eyebrow">' + esc(t("gardenHarvests")) + '</span></div>' +
+      (posts.length ? posts.map(card).join("") : emptyState("leaf", t("gardenNoPosts")));
+  }
+  function bindGardenEvents() {
+    const reload = async () => { await loadTabData("garden"); render(); };
+    const krtId = state.activeMembership.krt_id;
+    document.getElementById("gardenNewBtn")?.addEventListener("click", () => { state.gardenForm = true; state.gardenEdit = null; render(); });
+    document.getElementById("gardenCancelForm")?.addEventListener("click", () => { state.gardenForm = false; state.gardenEdit = null; render(); });
+    document.querySelectorAll("[data-g-edit]").forEach((b) => b.addEventListener("click", () => { state.gardenEdit = (state.garden.posts || []).find((p) => p.id === b.dataset.gEdit) || null; state.gardenForm = true; render(); window.scrollTo(0, 0); }));
+    document.getElementById("gardenForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pk = document.getElementById("gPickup").value;
+      try {
+        await rpc("rt_save_garden_post", { p_krt_id: krtId, p_id: document.getElementById("gId").value || null, p_crop: document.getElementById("gCrop").value.trim(), p_quantity: document.getElementById("gQty").value.trim(),
+          p_pickup_at: pk ? new Date(pk + ":00+08:00").toISOString() : null, p_location: document.getElementById("gLoc").value.trim(), p_notes: document.getElementById("gNotes").value.trim(), p_status: document.getElementById("gStatus")?.value || null });
+        state.gardenForm = false; state.gardenEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-g-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_garden_post", { p_id: b.dataset.gDel }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-g-req]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await rpc("rt_request_garden_share", { p_post_id: b.dataset.gReq, p_cancel: false }); showToast(t("gardenRequestedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); b.disabled = false; }
+    }));
+    document.querySelectorAll("[data-g-cancel]").forEach((b) => b.addEventListener("click", async () => {
+      try { await rpc("rt_request_garden_share", { p_post_id: b.dataset.gCancel, p_cancel: true }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-g-mark]").forEach((b) => b.addEventListener("click", async () => {
+      try { await rpc("rt_mark_garden_request", { p_request_id: b.dataset.rid, p_status: b.dataset.gMark }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+  }
+
+  /* ---------- Info Undang-undang ---------- */
+  function renderLegal() {
+    const d = state.legal || { cards: [] };
+    const comm = isCommittee();
+    const e = state.legalEdit || {};
+    const form = comm && state.legalForm ? '<div class="card"><form id="legalForm"><input type="hidden" id="lgId" value="' + esc(e.id || "") + '" />' +
+      '<div class="field"><label for="lgTitle">' + esc(t("legalCardTitle")) + '</label><input id="lgTitle" type="text" required value="' + esc(e.title || "") + '" /></div>' +
+      '<div class="field"><label for="lgBody">' + esc(t("legalCardBody")) + '</label><textarea id="lgBody" rows="6" required>' + esc(e.body || "") + '</textarea></div>' +
+      '<div class="field"><label for="lgSrc">' + esc(t("legalSource")) + '</label><input id="lgSrc" type="text" value="' + esc(e.source_label || "") + '" /></div>' +
+      '<div class="field"><label for="lgUrl">' + esc(t("legalSourceUrl")) + '</label><input id="lgUrl" type="url" value="' + esc(e.source_url || "") + '" placeholder="https://" /></div>' +
+      '<div class="field"><label for="lgSort">' + esc(t("sortOrder")) + '</label><input id="lgSort" type="number" value="' + esc(e.sort_order || 100) + '" /></div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="legalCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+    return backBtn("home") +
+      pageHead(t("communitySection"), esc(t("legalTitle")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="legalNewBtn">' + icon("plus", "ic-sm") + esc(t("btnAdd")) + '</button>' : "") +
+      '<div class="note-box amber">' + icon("info", "ic-sm") + '<span>' + esc(t("legalDisclaimer")) + '</span></div>' +
+      form +
+      ((d.cards || []).length ? d.cards.map((c) => '<div class="card legal-card"><div class="row" style="align-items:flex-start"><h3 class="card-title" style="margin:0">' + esc(c.title) + '</h3><span class="legal-ico">' + icon(/bakar/i.test(c.title) ? "flame" : /sampah/i.test(c.title) ? "trash" : "scale") + '</span></div>' +
+        '<p class="prewrap" style="margin:8px 0 0">' + esc(c.body) + '</p>' +
+        (c.source_label || safeUrl(c.source_url) ? '<div class="small muted" style="margin-top:8px">' + esc(t("legalSource")) + ': ' + (safeUrl(c.source_url) ? '<a href="' + esc(safeUrl(c.source_url)) + '" target="_blank" rel="noopener">' + esc(c.source_label || c.source_url) + '</a>' : esc(c.source_label)) + '</div>' : "") +
+        (comm ? '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" data-lg-edit="' + esc(c.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button><button type="button" class="btn btn-danger btn-sm" data-lg-del="' + esc(c.id) + '">' + icon("trash", "ic-sm") + '</button></div>' : "") +
+        '</div>').join("") : emptyState("scale", t("legalNoCards")));
+  }
+  function bindLegalEvents() {
+    const reload = async () => { await loadTabData("legal"); render(); };
+    document.getElementById("legalNewBtn")?.addEventListener("click", () => { state.legalForm = true; state.legalEdit = null; render(); });
+    document.getElementById("legalCancelForm")?.addEventListener("click", () => { state.legalForm = false; state.legalEdit = null; render(); });
+    document.querySelectorAll("[data-lg-edit]").forEach((b) => b.addEventListener("click", () => { state.legalEdit = (state.legal.cards || []).find((c) => c.id === b.dataset.lgEdit) || null; state.legalForm = true; render(); window.scrollTo(0, 0); }));
+    document.getElementById("legalForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await rpc("rt_save_legal_card", { p_krt_id: state.activeMembership.krt_id, p_id: document.getElementById("lgId").value || null, p_title: document.getElementById("lgTitle").value.trim(), p_body: document.getElementById("lgBody").value.trim(),
+          p_source_label: document.getElementById("lgSrc").value.trim(), p_source_url: document.getElementById("lgUrl").value.trim(), p_sort_order: Number(document.getElementById("lgSort").value) || 100 });
+        state.legalForm = false; state.legalEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-lg-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_legal_card", { p_id: b.dataset.lgDel }); showToast(t("savedOk"), "ok"); await reload(); } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+  }
+
+  /* ---------- QR registration poster ---------- */
+  function registerUrl(krtId) {
+    const base = location.origin + location.pathname.replace(/index\.html$/, "");
+    return base + "?krt=" + encodeURIComponent(krtId) + "&register=1";
+  }
+  function qrSvg(text, px) {
+    const qr = window.qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount();
+    const quiet = 4;
+    let path = "";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += "M" + (c + quiet) + " " + (r + quiet) + "h1v1h-1z";
+    const size = n + quiet * 2;
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + ' ' + size + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#1E1B4B"/></svg>';
+  }
+  function posterHtml(k) {
+    const url = registerUrl(k.id);
+    const name = k.name || state.activeMembership.krt_name;
+    const benefits = [t("posterB1"), t("posterB2"), t("posterB3"), t("posterB4")];
+    return '<div class="poster" id="posterSheet"><div class="poster-top"><img src="' + LOCKUP_SRC + '" alt="" crossorigin="anonymous" /></div>' +
+      '<div class="poster-title">' + esc(t("posterTitle")) + '<br/><span>' + esc(k.short_name || name) + '</span></div>' +
+      '<div class="poster-qr">' + qrSvg(url, 260) + '</div>' +
+      '<div class="poster-scan">' + esc(t("posterScan")) + '</div>' +
+      '<ul class="poster-benefits">' + benefits.map((b) => '<li>' + esc(b) + '</li>').join("") + '</ul>' +
+      '<div class="poster-url">' + esc(url.replace(/^https?:\/\//, "")) + '</div>' +
+      (k.contact_phone ? '<div class="poster-foot">' + esc(t("pageContact")) + ': ' + esc(k.contact_phone) + '</div>' : "") + '</div>';
+  }
+  function renderPoster() {
+    const k = (state.bundle && state.bundle.krt) || {};
+    let body;
+    try { body = posterHtml(k); } catch (err) { body = '<div class="card">' + esc(t("errGeneric") + err.message) + '</div>'; }
+    return '<div class="no-print">' + backBtn("ajk") +
+      pageHead(t("ajkTabSettings"), esc(t("posterMenu")), "", t("posterSub")) +
+      '<div class="btn-row" style="margin-bottom:12px"><button type="button" class="btn btn-primary" id="posterPrint">' + icon("printer", "ic-sm") + esc(t("posterPrint")) + '</button>' +
+      '<button type="button" class="btn btn-outline" id="posterPng">' + icon("download", "ic-sm") + esc(t("posterPng")) + '</button></div></div>' + body;
+  }
+  function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+  async function posterToPng() {
+    const k = (state.bundle && state.bundle.krt) || {};
+    const W = 1240, H = 1754; // A4 @150dpi
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#312E71"; x.fillRect(0, 0, W, 40); x.fillStyle = "#E83322"; x.fillRect(0, 40, W, 14);
+    const logo = await loadImg(LOCKUP_SRC);
+    const lw = 440, lh = lw * logo.height / logo.width;
+    x.drawImage(logo, (W - lw) / 2, 100, lw, lh);
+    x.textAlign = "center"; x.fillStyle = "#312E71";
+    x.font = "800 64px 'Plus Jakarta Sans', Arial, sans-serif";
+    x.fillText(t("posterTitle"), W / 2, 100 + lh + 110);
+    x.fillStyle = "#E83322"; x.font = "800 58px 'Plus Jakarta Sans', Arial, sans-serif";
+    x.fillText(k.short_name || k.name || "", W / 2, 100 + lh + 185);
+    const qr = window.qrcode(0, "M"); qr.addData(registerUrl(k.id)); qr.make();
+    const n = qr.getModuleCount(), quiet = 4, qpx = 620, cell = qpx / (n + quiet * 2);
+    const qx = (W - qpx) / 2, qy = 100 + lh + 240;
+    x.fillStyle = "#fff"; x.fillRect(qx, qy, qpx, qpx);
+    x.strokeStyle = "#312E71"; x.lineWidth = 6; x.strokeRect(qx, qy, qpx, qpx);
+    x.fillStyle = "#1E1B4B";
+    for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (qr.isDark(r, cc)) x.fillRect(qx + (cc + quiet) * cell, qy + (r + quiet) * cell, Math.ceil(cell), Math.ceil(cell));
+    let y = qy + qpx + 80;
+    x.fillStyle = "#312E71"; x.font = "700 44px 'Plus Jakarta Sans', Arial, sans-serif";
+    x.fillText(t("posterScan"), W / 2, y);
+    y += 70; x.textAlign = "left"; x.font = "600 40px 'Plus Jakarta Sans', Arial, sans-serif"; x.fillStyle = "#1F2937";
+    [t("posterB1"), t("posterB2"), t("posterB3"), t("posterB4")].forEach((b) => {
+      x.fillStyle = "#16A34A"; x.beginPath(); x.arc(190, y - 14, 12, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#1F2937"; x.fillText(b, 225, y); y += 62;
+    });
+    x.textAlign = "center"; x.fillStyle = "#5B6B80"; x.font = "500 30px Arial, sans-serif";
+    x.fillText(registerUrl(k.id).replace(/^https?:\/\//, ""), W / 2, H - 110);
+    if (k.contact_phone) { x.fillStyle = "#312E71"; x.font = "700 34px Arial, sans-serif"; x.fillText(t("pageContact") + ": " + k.contact_phone, W / 2, H - 60); }
+    x.fillStyle = "#312E71"; x.fillRect(0, H - 24, W, 24);
+    return c;
+  }
+  function bindPosterEvents() {
+    document.getElementById("posterPrint")?.addEventListener("click", () => window.print());
+    document.getElementById("posterPng")?.addEventListener("click", async () => {
+      try {
+        const c = await posterToPng();
+        const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "poster-qr-daftar-rt.png"; a.click();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+  }
+
+  /* ---------- AJK settings: KRT profile ---------- */
+  function krtProfileFormHtml(k) {
+    k = k || {};
+    const cc = Array.isArray(k.complaint_contacts) ? k.complaint_contacts : [];
+    const ccText = cc.map((c) => (c.name ? c.name + " | " : "") + c.phone).join("\n");
+    const f = (id, label, val, type) => '<div class="field"><label for="' + id + '">' + esc(label) + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(val || "") + '" /></div>';
+    return '<div class="card"><h3 class="card-title">' + esc(t("krtProfileTitle")) + '</h3><form id="krtProfileForm">' +
+      f("kpShort", t("shortName"), k.short_name) + f("kpAddress", t("addressLabel"), k.address) + f("kpRecog", t("recognitionLabel"), k.recognition) + f("kpChair", t("chairman"), k.chairman_name) +
+      f("kpContact", t("pageContact"), k.contact_phone, "tel") +
+      '<div class="field"><label for="kpLines">' + esc(t("complaintLines")) + ' <span class="hint">(' + esc(t("complaintLinesHint")) + ')</span></label><textarea id="kpLines" rows="2">' + esc(ccText) + '</textarea></div>' +
+      f("kpEmail", t("emailLabel"), k.email, "email") + f("kpFb", "Facebook URL", k.facebook_url, "url") + f("kpTt", "TikTok URL", k.tiktok_url, "url") +
+      '<div class="field"><label for="kpAbout">' + esc(t("aboutKrt")) + '</label><textarea id="kpAbout" rows="5">' + esc(k.about_text || "") + '</textarea></div>' +
+      '<div class="field"><label for="kpGarden">' + esc(t("gardenAboutLabel")) + '</label><textarea id="kpGarden" rows="3">' + esc(k.garden_about || "") + '</textarea></div>' +
+      '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>' +
+      '<div class="card"><h3 class="card-title">' + esc(t("posterMenu")) + '</h3><p class="muted small">' + esc(t("posterSub")) + '</p><button type="button" class="btn btn-outline btn-full" id="openPosterBtn">' + icon("qr", "ic-sm") + esc(t("posterMenu")) + '</button></div>' +
+      '<div class="card"><h3 class="card-title">' + esc(t("srsTitle")) + '</h3><button type="button" class="btn btn-outline btn-full" data-go="srs" data-from="ajk">' + icon("shieldCheck", "ic-sm") + esc(t("srsManage")) + '</button></div>';
+  }
+  function bindKrtProfileEvents() {
+    document.getElementById("openPosterBtn")?.addEventListener("click", () => switchTab("poster"));
+    document.getElementById("krtProfileForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = (id) => document.getElementById(id).value.trim();
+      const cc = v("kpLines").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+        const parts = l.split("|").map((s) => s.trim());
+        return parts.length > 1 ? { name: parts[0], phone: parts[1], label: "Talian Aduan" } : { name: "", phone: parts[0], label: "Talian Aduan" };
+      });
+      try {
+        await rpc("rt_update_krt_profile", { p_krt_id: state.activeMembership.krt_id, p_short_name: v("kpShort"), p_address: v("kpAddress"), p_recognition: v("kpRecog"), p_chairman_name: v("kpChair"),
+          p_contact_phone: v("kpContact"), p_complaint_contacts: cc, p_email: v("kpEmail"), p_facebook_url: v("kpFb"), p_tiktok_url: v("kpTt"), p_about_text: v("kpAbout"), p_garden_about: v("kpGarden") });
+        showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
   }
 
   async function bootSession() {
     const { data } = await sb.auth.getSession();
     state.session = data.session || null;
     if (!state.krts.length) { try { state.krts = await rpc("rt_list_krts"); } catch (e) { state.krts = []; } }
+    try {
+      const qs = new URLSearchParams(location.search);
+      const qk = qs.get("krt");
+      if (qk && state.krts.some((k) => k.id === qk || k.slug === qk)) {
+        const kk = state.krts.find((k) => k.id === qk || k.slug === qk);
+        state.deepLink = { krtId: kk.id, register: qs.get("register") === "1" };
+        localStorage.setItem("rt_deeplink_krt", kk.id);
+        if (state.deepLink.register && !state.session) state.authMode = "signup";
+      } else if (!state.session && localStorage.getItem("rt_deeplink_krt")) {
+        state.deepLink = { krtId: localStorage.getItem("rt_deeplink_krt"), register: false };
+      }
+    } catch (e) {}
     if (state.session) {
       const pendingRaw = localStorage.getItem("rt_pending_reg");
       if (pendingRaw) {
@@ -940,6 +1564,7 @@
         else if (hash === "sos") state.tab = "sos";
         else if (hash === "bisnes") state.tab = "biz";
         else if (hash === "profil") state.tab = "profile";
+        else if (["srs", "tentang", "about", "kebun", "garden", "undang", "legal"].includes(hash)) state.tab = { srs: "srs", tentang: "about", about: "about", kebun: "garden", garden: "garden", undang: "legal", legal: "legal" }[hash];
         await loadTabData(state.tab);
       }
     } else { state.memberships = []; state.activeMembership = null; state.bundle = null; }

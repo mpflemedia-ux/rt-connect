@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "RT Connect — Rukun Tetangga",
-  "short_name": "RT Connect",
+  "name": "RT Kg Sg Penchala",
+  "short_name": "RT Penchala",
   "description": "Aplikasi komuniti percuma untuk Kawasan Rukun Tetangga (KRT) Malaysia: aduan, notis, SOS, direktori bisnes & dashboard AJK.",
   "lang": "ms",
   "dir": "ltr",
@@ -9,7 +9,7 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#0F2A4A",
+  "theme_color": "#312E71",
   "background_color": "#F6F8FB",
   "categories": [
     "social",
