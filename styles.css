@@ -414,3 +414,13 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
   .poster-qr svg { width: 95mm; height: 95mm; }
   .poster-top img { width: 60mm; }
 }
+
+/* Polls */
+.poll-opt-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); font-weight: 600; text-align: left; cursor: pointer; min-height: 44px; }
+.poll-opt-btn:hover, .poll-opt-btn:active { border-color: var(--navy); background: #F5F6FF; }
+.poll-bar-row { margin-bottom: 10px; }
+.poll-bar-row.mine .poll-bar-top { color: var(--navy); font-weight: 700; }
+.poll-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.92rem; margin-bottom: 4px; }
+.poll-bar-track { height: 8px; border-radius: 99px; background: #E2E8F0; overflow: hidden; }
+.poll-bar-fill { height: 100%; border-radius: 99px; background: var(--navy); transition: width 0.25s ease; }
+.poll-bar-row.mine .poll-bar-fill { background: var(--green); }

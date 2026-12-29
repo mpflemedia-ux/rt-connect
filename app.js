@@ -249,6 +249,9 @@
     state.ajkForm = false; state.ajkEdit = null;
     state.gardenForm = false; state.gardenEdit = null;
     state.legalForm = false; state.legalEdit = null;
+    state.pollForm = false; state.pollEdit = null;
+    state.facForm = false; state.facEdit = null; state.bookForm = false;
+    state.welfareForm = false; state.welfareEdit = null; state.welfareLogFor = null;
   }
   let navigationSeq = 0;
   async function switchTab(tab) {
@@ -294,6 +297,12 @@
         state.garden = await rpc("rt_list_garden", { p_krt_id: krtId });
       } else if (tab === "legal") {
         state.legal = await rpc("rt_list_legal", { p_krt_id: krtId });
+      } else if (tab === "polls") {
+        state.polls = await rpc("rt_list_polls", { p_krt_id: krtId });
+      } else if (tab === "bookings") {
+        state.bookings = await rpc("rt_list_bookings", { p_krt_id: krtId });
+      } else if (tab === "welfare" && isCommittee()) {
+        state.welfare = await rpc("rt_list_welfare", { p_krt_id: krtId });
       } else if (tab === "poster" && isCommittee()) {
         state.bundle = await rpc("rt_get_home_bundle", { p_krt_id: krtId });
       } else if (tab === "profile") {
@@ -497,8 +506,8 @@
     if (!state.activeMembership) return { screen: "complete" };
     if (state.activeMembership.status !== "approved") return { screen: "pending" };
     let tab = state.tab;
-    if ((tab === "ajk" || tab === "poster") && !isCommittee()) tab = "home";
-    const formByTab = { complaints: "showNewComplaint", notices: "showNewNotice", biz: "showNewBiz", srs: "srsForm", about: "ajkForm", garden: "gardenForm", legal: "legalForm" };
+    if ((tab === "ajk" || tab === "poster" || tab === "welfare") && !isCommittee()) tab = "home";
+    const formByTab = { complaints: "showNewComplaint", notices: "showNewNotice", biz: "showNewBiz", srs: "srsForm", about: "ajkForm", garden: "gardenForm", legal: "legalForm", polls: "pollForm", bookings: "bookForm", welfare: "welfareForm" };
     const f = formByTab[tab];
     return { screen: "app", tab: tab, sub: tab === "ajk" ? state.ajkSub : null, form: f && state[f] ? f : null };
   }
@@ -556,7 +565,7 @@
     try {
       if (r.screen === "app" && state.session && state.activeMembership && state.activeMembership.status === "approved") {
         let tab = r.tab;
-        if ((tab === "ajk" || tab === "poster") && !isCommittee()) tab = "home";
+        if ((tab === "ajk" || tab === "poster" || tab === "welfare") && !isCommittee()) tab = "home";
         const changed = state.tab !== tab || (tab === "ajk" && state.ajkSub !== r.sub);
         state.tab = tab;
         if (tab === "ajk") state.ajkSub = r.sub || "cases";
@@ -706,6 +715,9 @@
     else if (state.tab === "about") { main.innerHTML = renderAbout(); bindAboutEvents(); bindGoEvents(); }
     else if (state.tab === "garden") { main.innerHTML = renderGarden(); bindGardenEvents(); bindGoEvents(); }
     else if (state.tab === "legal") { main.innerHTML = renderLegal(); bindLegalEvents(); bindGoEvents(); }
+    else if (state.tab === "polls") { main.innerHTML = renderPolls(); bindPollsEvents(); bindGoEvents(); }
+    else if (state.tab === "bookings") { main.innerHTML = renderBookings(); bindBookingsEvents(); bindGoEvents(); }
+    else if (state.tab === "welfare" && isCommittee()) { main.innerHTML = renderWelfare(); bindWelfareEvents(); bindGoEvents(); }
     else if (state.tab === "poster" && isCommittee()) { main.innerHTML = renderPoster(); bindPosterEvents(); bindGoEvents(); }
     else { main.innerHTML = renderHome(); bindHomeEvents(); }
   }
@@ -1261,6 +1273,8 @@
       '<button type="button" class="list-action" data-go="srs"><span class="la-ico">' + icon("shieldCheck") + '</span><span class="la-txt">' + esc(t("srsTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="garden"><span class="la-ico green">' + icon("leaf") + '</span><span class="la-txt">' + esc(t("gardenTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="about"><span class="la-ico"><img src="' + LOGO_SRC + '" alt="" class="la-logo" /></span><span class="la-txt">' + esc(t("aboutKrt")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="polls"><span class="la-ico">' + icon("clipboard") + '</span><span class="la-txt">' + esc(L("Undian Komuniti", "Community Polls")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="bookings"><span class="la-ico green">' + icon("calendar") + '</span><span class="la-txt">' + esc(L("Tempahan Dewan / Balai", "Hall / Facility Booking")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="legal"><span class="la-ico amber">' + icon("scale") + '</span><span class="la-txt">' + esc(t("legalTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '</div>' +
       contactCardHtml(krtInfo()) +
@@ -1270,7 +1284,7 @@
       '<div class="muted small" style="padding:8px 16px 12px;border-bottom:1px solid var(--border)">' + esc(L("Tip iPhone/iPad (iOS 16.4+): pasang app ke Skrin Utama dahulu (Share → Add to Home Screen) untuk terima notifikasi.", "iPhone/iPad tip (iOS 16.4+): install the app to Home Screen first (Share → Add to Home Screen) to receive notifications.")) + '</div>' +
       '<button type="button" class="list-action" id="profileSos"><span class="la-ico red">' + icon("siren") + '</span><span class="la-txt">' + esc(t("sosTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" id="profileLang"><span class="la-ico">' + icon("globe") + '</span><span class="la-txt">' + esc(t("lblLanguage")) + '</span><span class="muted small">' + esc(t("switchLang")) + '</span></button>' +
-      (isCommittee() ? '<button type="button" class="list-action" data-go="ajk"><span class="la-ico">' + icon("shield") + '</span><span class="la-txt">' + esc(t("ajkTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' : "") +
+      (isCommittee() ? '<button type="button" class="list-action" data-go="ajk"><span class="la-ico">' + icon("shield") + '</span><span class="la-txt">' + esc(t("ajkTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button><button type="button" class="list-action" data-go="welfare"><span class="la-ico amber">' + icon("users") + '</span><span class="la-txt">' + esc(L("Senarai Kebajikan (AJK)", "Welfare List (Committee)")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' : "") +
       '<button type="button" class="list-action danger" id="profileSignout"><span class="la-ico red">' + icon("logout") + '</span><span class="la-txt">' + esc(t("btnSignout")) + '</span></button>' +
       '</div>' +
       '<p class="muted small" style="text-align:center">RT Connect v' + esc(CFG.version || "1.0.0") + '</p>';
@@ -1629,7 +1643,9 @@
   });
 
   Object.assign(state, {
-    srs: null, about: null, garden: null, legal: null,
+    srs: null, about: null, garden: null, legal: null, polls: null, bookings: null, welfare: null,
+    pollEdit: null, pollForm: false, facEdit: null, facForm: false, bookForm: false,
+    welfareEdit: null, welfareForm: false, welfareFilter: "all", welfareLogFor: null,
     srsEdit: null, srsForm: false, ajkEdit: null, ajkForm: false, gardenEdit: null, gardenForm: false, legalEdit: null, legalForm: false,
     deepLink: null
   });
@@ -1709,6 +1725,8 @@
       '<button type="button" class="quick-tile" data-go="srs"><span class="qi">' + icon("shieldCheck") + '</span><span>' + esc(t("srsTitle")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="garden"><span class="qi green">' + icon("leaf") + '</span><span>' + esc(t("gardenTitle")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="about"><span class="qi"><img src="' + LOGO_SRC + '" alt="" class="tile-logo" /></span><span>' + esc(t("aboutKrt")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="polls"><span class="qi">' + icon("clipboard") + '</span><span>' + esc(L("Undian", "Polls")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="bookings"><span class="qi green">' + icon("calendar") + '</span><span>' + esc(L("Tempahan Dewan", "Hall Booking")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="legal"><span class="qi amber">' + icon("scale") + '</span><span>' + esc(t("legalTitle")) + '</span></button>' +
       '</div>';
   }
@@ -2070,6 +2088,347 @@
     }));
   }
 
+
+  /* ---------- Undian / Polls ---------- */
+  function renderPolls() {
+    const d = state.polls || { polls: [] };
+    const comm = isCommittee();
+    const e = state.pollEdit || {};
+    const optText = Array.isArray(e.options) ? e.options.join("\n") : "";
+    const form = comm && state.pollForm ? '<div class="card"><h3 class="card-title">' + esc(e.id ? L("Sunting Undian", "Edit Poll") : L("Cipta Undian Baru", "Create New Poll")) + '</h3><form id="pollForm"><input type="hidden" id="plId" value="' + esc(e.id || "") + '" />' +
+      '<div class="field"><label for="plQ">' + esc(L("Soalan Undian", "Poll Question")) + '</label><input id="plQ" type="text" required minlength="3" value="' + esc(e.question || "") + '" placeholder="' + esc(L("cth. Tarikh Gotong-Royong Perdana?", "e.g. Gotong-Royong date?")) + '" /></div>' +
+      '<div class="field"><label for="plOpts">' + esc(L("Pilihan Jawapan (satu pilihan setiap baris, min 2)", "Options (one per line, min 2)")) + '</label><textarea id="plOpts" rows="4" required placeholder="Ahad 8 pagi&#10;Sabtu 8 pagi&#10;Ahad 5 petang">' + esc(optText) + '</textarea></div>' +
+      '<div class="two-col"><div class="field"><label for="plOpen">' + esc(L("Tarikh Buka", "Opens At")) + '</label><input id="plOpen" type="datetime-local" value="' + esc(toLocalInput(e.opens_at)) + '" /></div>' +
+      '<div class="field"><label for="plClose">' + esc(L("Tarikh Tutup (pilihan)", "Closes At (optional)")) + '</label><input id="plClose" type="datetime-local" value="' + esc(toLocalInput(e.closes_at)) + '" /></div></div>' +
+      '<div class="two-col"><div class="field"><label for="plVis">' + esc(L("Papar Keputusan", "Results Visibility")) + '</label><select id="plVis">' +
+        '<option value="always" ' + ((e.show_results || "always") === "always" ? "selected" : "") + '>' + esc(L("Sentiasa papar", "Always visible")) + '</option>' +
+        '<option value="after_vote" ' + (e.show_results === "after_vote" ? "selected" : "") + '>' + esc(L("Selepas mengundi", "After voting")) + '</option>' +
+        '<option value="after_close" ' + (e.show_results === "after_close" ? "selected" : "") + '>' + esc(L("Selepas ditutup", "After closing")) + '</option>' +
+        '<option value="committee_only" ' + (e.show_results === "committee_only" ? "selected" : "") + '>' + esc(L("AJK sahaja", "Committee only")) + '</option>' +
+      '</select></div>' +
+      (e.id ? '<div class="field"><label for="plSt">' + esc(t("lblStatus")) + '</label><select id="plSt"><option value="open" ' + (e.status !== "closed" ? "selected" : "") + '>' + esc(L("Dibuka", "Open")) + '</option><option value="closed" ' + (e.status === "closed" ? "selected" : "") + '>' + esc(L("Ditutup", "Closed")) + '</option></select></div>' : '<div></div>') + '</div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="pollCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+
+    const card = (p) => {
+      const opts = Array.isArray(p.options) ? p.options : [];
+      const counts = Array.isArray(p.counts) ? p.counts : null;
+      const tot = p.total_votes || 0;
+      const canVote = p.is_active && p.my_vote === null;
+      const rows = opts.map((opt, idx) => {
+        const c = counts ? (counts[idx] || 0) : null;
+        const pct = c !== null && tot > 0 ? Math.round((c / tot) * 100) : 0;
+        const mine = p.my_vote === idx;
+        if (canVote) {
+          return '<button type="button" class="poll-opt-btn" data-vote-poll="' + esc(p.id) + '" data-vote-idx="' + idx + '"><span>' + esc(opt) + '</span>' + (c !== null ? '<span class="muted small">' + c + ' (' + pct + '%)</span>' : '') + '</button>';
+        }
+        return '<div class="poll-bar-row' + (mine ? ' mine' : '') + '"><div class="poll-bar-top"><span>' + (mine ? icon("checkCircle", "ic-sm") + ' ' : '') + esc(opt) + '</span>' +
+          (c !== null ? '<strong>' + c + ' (' + pct + '%)</strong>' : '') + '</div>' +
+          (c !== null ? '<div class="poll-bar-track"><div class="poll-bar-fill" style="width:' + pct + '%"></div></div>' : '') + '</div>';
+      }).join("");
+      return '<div class="card poll-card"><div class="row" style="align-items:flex-start"><strong style="font-size:1.05rem;flex:1">' + esc(p.question) + '</strong>' +
+        '<span class="badge ' + (p.is_active ? "badge-ok" : "badge-neutral") + '">' + esc(p.is_active ? L("Dibuka", "Open") : L("Ditutup", "Closed")) + '</span></div>' +
+        '<div class="muted small" style="margin:4px 0 10px">' + tot + ' ' + esc(L("undi", "votes")) + (p.closes_at ? ' • ' + esc(L("Tutup", "Closes")) + ' ' + esc(fmtDate(p.closes_at)) : '') + '</div>' +
+        rows +
+        (p.my_vote !== null && !counts ? '<div class="muted small" style="margin-top:6px">' + esc(L("Undi anda direkodkan. Keputusan disembunyikan mengikut tetapan AJK.", "Your vote is recorded. Results are hidden per committee setting.")) + '</div>' : '') +
+        (comm ? '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" data-pl-csv="' + esc(p.id) + '">' + icon("download", "ic-sm") + 'CSV</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-pl-edit="' + esc(p.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-pl-del="' + esc(p.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button></div>' : '') + '</div>';
+    };
+
+    return backBtn("home") +
+      pageHead(t("communitySection"), esc(L("Undian Komuniti", "Community Polls")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="pollNewBtn">' + icon("plus", "ic-sm") + esc(L("Undian Baru", "New Poll")) + '</button>' : "", L("Suara penduduk — setiap ahli berdaftar boleh mengundi sekali.", "Resident voice — each approved member votes once.")) +
+      form +
+      ((d.polls || []).length ? d.polls.map(card).join("") : emptyState("clipboard", L("Belum ada undian buat masa ini.", "No polls yet.")));
+  }
+
+  function bindPollsEvents() {
+    const reload = async () => { await loadTabData("polls"); render(); };
+    document.getElementById("pollNewBtn")?.addEventListener("click", () => { state.pollForm = true; state.pollEdit = null; render(); });
+    document.getElementById("pollCancelForm")?.addEventListener("click", () => { state.pollForm = false; state.pollEdit = null; render(); });
+    document.querySelectorAll("[data-pl-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.pollEdit = (state.polls.polls || []).find((p) => p.id === b.dataset.plEdit) || null;
+      state.pollForm = true; render(); window.scrollTo(0, 0);
+    }));
+    document.getElementById("pollForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const opts = document.getElementById("plOpts").value.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (opts.length < 2) { showToast(L("Masukkan sekurang-kurangnya 2 pilihan.", "Enter at least 2 options."), "error"); return; }
+      const op = document.getElementById("plOpen").value;
+      const cl = document.getElementById("plClose").value;
+      try {
+        await rpc("rt_save_poll", {
+          p_krt_id: state.activeMembership.krt_id,
+          p_id: document.getElementById("plId").value || null,
+          p_question: document.getElementById("plQ").value.trim(),
+          p_options: opts,
+          p_opens_at: op ? new Date(op + ":00+08:00").toISOString() : null,
+          p_closes_at: cl ? new Date(cl + ":00+08:00").toISOString() : null,
+          p_show_results: document.getElementById("plVis").value,
+          p_status: document.getElementById("plSt")?.value || "open"
+        });
+        state.pollForm = false; state.pollEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-vote-poll]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await rpc("rt_vote_poll", { p_poll_id: b.dataset.votePoll, p_option_index: Number(b.dataset.voteIdx) });
+        showToast(L("Undi anda telah direkodkan!", "Your vote has been recorded!"), "ok");
+        await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); b.disabled = false; }
+    }));
+    document.querySelectorAll("[data-pl-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_poll", { p_id: b.dataset.plDel }); showToast(t("savedOk"), "ok"); await reload(); }
+      catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-pl-csv]").forEach((b) => b.addEventListener("click", () => {
+      const p = (state.polls.polls || []).find((x) => x.id === b.dataset.plCsv);
+      if (!p) return;
+      const tot = p.total_votes || 0;
+      const rows = (p.options || []).map((opt, i) => {
+        const c = (p.counts && p.counts[i]) || 0;
+        return [p.question, opt, c, tot > 0 ? Math.round((c / tot) * 100) + "%" : "0%"];
+      });
+      downloadCsv("undian-" + todayStr() + ".csv", ["Soalan", "Pilihan", "Undi", "Peratus"], rows);
+    }));
+  }
+
+  /* ---------- Tempahan Dewan / Balai ---------- */
+  function renderBookings() {
+    const d = state.bookings || { facilities: [], bookings: [] };
+    const comm = isCommittee();
+    const facs = d.facilities || [];
+    const activeFacs = facs.filter((f) => f.active);
+    const books = d.bookings || [];
+    const fe = state.facEdit || {};
+
+    const facForm = comm && state.facForm ? '<div class="card"><h3 class="card-title">' + esc(fe.id ? L("Sunting Kemudahan", "Edit Facility") : L("Tambah Dewan / Balai", "Add Hall / Facility")) + '</h3><form id="facForm"><input type="hidden" id="fcId" value="' + esc(fe.id || "") + '" />' +
+      '<div class="field"><label for="fcName">' + esc(L("Nama Kemudahan", "Facility Name")) + '</label><input id="fcName" type="text" required value="' + esc(fe.name || "") + '" placeholder="cth. Balai Raya KRT / Dewan Serbaguna" /></div>' +
+      '<div class="two-col"><div class="field"><label for="fcCap">' + esc(L("Kapasiti (orang)", "Capacity")) + '</label><input id="fcCap" type="number" min="1" value="' + esc(fe.capacity || "") + '" /></div>' +
+      '<div class="field"><label for="fcLoc">' + esc(L("Lokasi", "Location")) + '</label><input id="fcLoc" type="text" value="' + esc(fe.location || "") + '" /></div></div>' +
+      '<div class="field"><label for="fcDesc">' + esc(L("Penerangan / Peraturan", "Description / Rules")) + '</label><textarea id="fcDesc" rows="2">' + esc(fe.description || "") + '</textarea></div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="facCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+
+    const bookForm = state.bookForm && activeFacs.length ? '<div class="card"><h3 class="card-title">' + esc(L("Mohon Tempahan", "Request Booking")) + '</h3><form id="bookForm">' +
+      '<div class="field"><label for="bkFac">' + esc(L("Kemudahan", "Facility")) + '</label><select id="bkFac" required>' + activeFacs.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + (f.capacity ? " (" + f.capacity + " pax)" : "") + '</option>').join("") + '</select></div>' +
+      '<div class="field"><label for="bkDate">' + esc(L("Tarikh", "Date")) + '</label><input id="bkDate" type="date" required value="' + esc(todayStr()) + '" min="' + esc(todayStr()) + '" /></div>' +
+      '<div class="two-col"><div class="field"><label for="bkStart">' + esc(L("Masa Mula", "Start Time")) + '</label><input id="bkStart" type="time" required value="09:00" /></div>' +
+      '<div class="field"><label for="bkEnd">' + esc(L("Masa Tamat", "End Time")) + '</label><input id="bkEnd" type="time" required value="12:00" /></div></div>' +
+      '<div class="field"><label for="bkPurp">' + esc(L("Tujuan Tempahan", "Purpose")) + '</label><input id="bkPurp" type="text" required minlength="3" placeholder="' + esc(L("cth. Kenduri kesyukuran / Mesyuarat", "e.g. Family event / Meeting")) + '" /></div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-cta">' + icon("check", "ic-sm") + esc(L("Hantar Permohonan", "Submit Request")) + '</button><button type="button" class="btn btn-outline" id="bookCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+
+    const bBadge = (st) => st === "approved" ? '<span class="badge badge-ok">' + esc(L("Diluluskan", "Approved")) + '</span>'
+      : st === "rejected" ? '<span class="badge badge-danger">' + esc(L("Ditolak", "Rejected")) + '</span>'
+      : st === "cancelled" ? '<span class="badge badge-neutral">' + esc(L("Dibatalkan", "Cancelled")) + '</span>'
+      : '<span class="badge badge-warn">' + esc(L("Menunggu", "Pending")) + '</span>';
+
+    const bCard = (b) => '<div class="card"><div class="row"><strong>' + esc(b.facility_name) + '</strong>' + bBadge(b.status) + '</div>' +
+      '<div class="small" style="margin-top:4px">' + icon("calendar", "ic-sm") + ' ' + esc(fmtDay(b.booking_date)) + ' • ' + esc(fmtTime(b.start_time)) + '–' + esc(fmtTime(b.end_time)) + '</div>' +
+      '<div class="small" style="margin-top:4px">' + esc(b.purpose) + '</div>' +
+      (b.requester_name ? '<div class="muted small" style="margin-top:4px">' + esc(b.requester_name) + (b.requester_unit ? ' (' + esc(b.requester_unit) + ')' : '') + (b.requester_phone ? ' • ' + esc(b.requester_phone) : '') + '</div>' : '') +
+      (b.admin_note ? '<div class="muted small" style="margin-top:4px"><em>' + esc(b.admin_note) + '</em></div>' : '') +
+      '<div class="btn-row">' +
+      (comm && b.status === "pending" ? '<button type="button" class="btn btn-ok btn-sm" data-bk-rev="approved" data-bid="' + esc(b.id) + '">' + icon("check", "ic-sm") + esc(t("btnApprove")) + '</button><button type="button" class="btn btn-danger btn-sm" data-bk-rev="rejected" data-bid="' + esc(b.id) + '">' + icon("x", "ic-sm") + esc(t("btnReject")) + '</button>' : '') +
+      (!comm && b.is_mine && b.status === "pending" ? '<button type="button" class="btn btn-outline btn-sm" data-bk-rev="cancelled" data-bid="' + esc(b.id) + '">' + esc(t("btnCancel")) + '</button>' : '') +
+      '</div></div>';
+
+    const pending = books.filter((b) => b.status === "pending");
+    const approved = books.filter((b) => b.status === "approved");
+    const mine = books.filter((b) => b.is_mine);
+
+    return backBtn("home") +
+      pageHead(t("communitySection"), esc(L("Tempahan Dewan / Balai", "Hall / Facility Booking")),
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        (activeFacs.length ? '<button type="button" class="btn btn-cta btn-sm" id="bookNewBtn">' + icon("plus", "ic-sm") + esc(L("Tempah", "Book")) + '</button>' : '') +
+        (comm ? '<button type="button" class="btn btn-outline btn-sm" id="facNewBtn">' + icon("plus", "ic-sm") + esc(L("Kemudahan", "Facility")) + '</button>' : '') + '</div>',
+        L("Semak jadual dan mohon tempahan kemudahan KRT. Slot diluluskan tidak boleh bertindih.", "Check schedule and request KRT facilities. Approved slots cannot double-book.")) +
+      facForm + bookForm +
+      '<div class="section-head"><span class="eyebrow">' + esc(L("Senarai Kemudahan", "Facilities")) + '</span></div>' +
+      (facs.length ? facs.map((f) => '<div class="card"><div class="row"><strong>' + esc(f.name) + '</strong>' + (f.capacity ? '<span class="badge badge-primary badge-nodot">' + f.capacity + ' pax</span>' : '') + '</div>' +
+        (f.location ? '<div class="muted small">' + icon("pin", "ic-sm") + ' ' + esc(f.location) + '</div>' : '') +
+        (f.description ? '<p class="small" style="margin:6px 0 0">' + esc(f.description) + '</p>' : '') +
+        (comm ? '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" data-fc-edit="' + esc(f.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button><button type="button" class="btn btn-danger btn-sm" data-fc-del="' + esc(f.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button></div>' : '') + '</div>').join("")
+        : emptyState("building", L("Belum ada kemudahan didaftarkan oleh AJK.", "No facilities added by committee yet."))) +
+      (comm && pending.length ? '<div class="section-head"><span class="eyebrow">' + esc(L("Permohonan Menunggu Kelulusan", "Pending Requests")) + ' (' + pending.length + ')</span></div>' + pending.map(bCard).join("") : '') +
+      '<div class="section-head"><span class="eyebrow">' + esc(L("Jadual Tempahan Diluluskan", "Approved Schedule")) + '</span></div>' +
+      (approved.length ? approved.map(bCard).join("") : emptyState("calendar", L("Tiada tempahan diluluskan buat masa ini.", "No approved bookings yet."))) +
+      (!comm && mine.length ? '<div class="section-head"><span class="eyebrow">' + esc(L("Tempahan Saya", "My Bookings")) + '</span></div>' + mine.map(bCard).join("") : '');
+  }
+
+  function bindBookingsEvents() {
+    const reload = async () => { await loadTabData("bookings"); render(); };
+    document.getElementById("facNewBtn")?.addEventListener("click", () => { state.facForm = true; state.facEdit = null; state.bookForm = false; render(); });
+    document.getElementById("facCancelForm")?.addEventListener("click", () => { state.facForm = false; state.facEdit = null; render(); });
+    document.getElementById("bookNewBtn")?.addEventListener("click", () => { state.bookForm = true; state.facForm = false; render(); });
+    document.getElementById("bookCancelForm")?.addEventListener("click", () => { state.bookForm = false; render(); });
+    document.querySelectorAll("[data-fc-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.facEdit = (state.bookings.facilities || []).find((f) => f.id === b.dataset.fcEdit) || null;
+      state.facForm = true; state.bookForm = false; render(); window.scrollTo(0, 0);
+    }));
+    document.getElementById("facForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await rpc("rt_save_facility", {
+          p_krt_id: state.activeMembership.krt_id,
+          p_id: document.getElementById("fcId").value || null,
+          p_name: document.getElementById("fcName").value.trim(),
+          p_description: document.getElementById("fcDesc").value.trim(),
+          p_capacity: document.getElementById("fcCap").value ? Number(document.getElementById("fcCap").value) : null,
+          p_location: document.getElementById("fcLoc").value.trim(),
+          p_active: true
+        });
+        state.facForm = false; state.facEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-fc-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_facility", { p_id: b.dataset.fcDel }); showToast(t("savedOk"), "ok"); await reload(); }
+      catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.getElementById("bookForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+      try {
+        await rpc("rt_create_booking", {
+          p_facility_id: document.getElementById("bkFac").value,
+          p_booking_date: document.getElementById("bkDate").value,
+          p_start_time: document.getElementById("bkStart").value,
+          p_end_time: document.getElementById("bkEnd").value,
+          p_purpose: document.getElementById("bkPurp").value.trim()
+        });
+        state.bookForm = false; showToast(L("Permohonan tempahan dihantar!", "Booking request submitted!"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    });
+    document.querySelectorAll("[data-bk-rev]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await rpc("rt_review_booking", { p_booking_id: b.dataset.bid, p_status: b.dataset.bkRev, p_admin_note: null });
+        showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); b.disabled = false; }
+    }));
+  }
+
+  /* ---------- Senarai Kebajikan (AJK Sahaja) ---------- */
+  const WELFARE_CATS = [
+    ["oku", "OKU", "OKU / PWD"],
+    ["warga_emas", "Warga Emas", "Senior Citizen"],
+    ["ibu_tunggal", "Ibu Tunggal", "Single Mother"],
+    ["b40", "B40", "B40"],
+    ["lain-lain", "Lain-lain", "Others"]
+  ];
+  function welfareCatLabel(cat) {
+    const f = WELFARE_CATS.find((x) => x[0] === cat);
+    return f ? L(f[1], f[2]) : cat;
+  }
+
+  function renderWelfare() {
+    if (!isCommittee()) return backBtn("home") + emptyState("shield", L("Akses AJK sahaja.", "Committee access only."));
+    const d = state.welfare || { households: [] };
+    const all = d.households || [];
+    const filter = state.welfareFilter || "all";
+    const list = all.filter((h) => filter === "all" || h.category === filter);
+    const e = state.welfareEdit || {};
+
+    const form = state.welfareForm ? '<div class="card"><h3 class="card-title">' + esc(e.id ? L("Sunting Isi Rumah", "Edit Household") : L("Tambah Isi Rumah Kebajikan", "Add Welfare Household")) + '</h3><form id="welfareForm"><input type="hidden" id="wfId" value="' + esc(e.id || "") + '" />' +
+      '<div class="field"><label for="wfName">' + esc(L("Nama Ketua Isi Rumah / Penerima", "Household / Recipient Name")) + '</label><input id="wfName" type="text" required value="' + esc(e.household_name || "") + '" /></div>' +
+      '<div class="field"><label for="wfAddr">' + esc(L("Alamat", "Address")) + '</label><input id="wfAddr" type="text" required value="' + esc(e.address || "") + '" /></div>' +
+      '<div class="two-col"><div class="field"><label for="wfPhone">' + esc(t("phone")) + '</label><input id="wfPhone" type="tel" value="' + esc(e.phone || "") + '" /></div>' +
+      '<div class="field"><label for="wfCat">' + esc(t("catLabel")) + '</label><select id="wfCat">' + WELFARE_CATS.map(([k, ms, en]) => '<option value="' + k + '" ' + ((e.category || "b40") === k ? "selected" : "") + '>' + esc(L(ms, en)) + '</option>').join("") + '</select></div></div>' +
+      '<div class="field"><label for="wfNeeds">' + esc(L("Keperluan Utama", "Primary Needs")) + '</label><input id="wfNeeds" type="text" value="' + esc(e.needs || "") + '" placeholder="' + esc(L("cth. Bakul makanan, lampin, ubat", "e.g. Food basket, medicine")) + '" /></div>' +
+      '<div class="field"><label for="wfLast">' + esc(L("Tarikh Bantuan Terakhir", "Last Assistance Date")) + '</label><input id="wfLast" type="date" value="' + esc(e.last_assistance_date || "") + '" /></div>' +
+      '<div class="field"><label for="wfNotes">' + esc(L("Catatan Sulit AJK", "Committee Notes")) + '</label><textarea id="wfNotes" rows="2">' + esc(e.notes || "") + '</textarea></div>' +
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="wfCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+
+    const card = (h) => {
+      const logs = h.logs || [];
+      const logging = state.welfareLogFor === h.id;
+      return '<div class="card"><div class="row"><strong>' + esc(h.household_name) + '</strong><span class="badge badge-primary badge-nodot">' + esc(welfareCatLabel(h.category)) + '</span></div>' +
+        '<div class="muted small" style="margin-top:4px">' + icon("pin", "ic-sm") + ' ' + esc(h.address) + (h.phone ? ' • <a href="tel:' + esc(cleanTel(h.phone)) + '">' + esc(h.phone) + '</a>' : '') + '</div>' +
+        (h.needs ? '<div class="small" style="margin-top:6px"><strong>' + esc(L("Keperluan", "Needs")) + ':</strong> ' + esc(h.needs) + '</div>' : '') +
+        (h.notes ? '<div class="muted small" style="margin-top:4px">' + esc(h.notes) + '</div>' : '') +
+        '<div class="small" style="margin-top:6px"><strong>' + esc(L("Bantuan Terakhir", "Last Assistance")) + ':</strong> ' + (h.last_assistance_date ? esc(fmtDay(h.last_assistance_date)) : '—') + '</div>' +
+        (logging ? '<form class="ajk-panel" data-wf-log-form="' + esc(h.id) + '" style="margin-top:10px">' +
+          '<div class="two-col"><div class="field"><label class="small">' + esc(L("Tarikh", "Date")) + '</label><input type="date" name="dt" required value="' + esc(todayStr()) + '" /></div>' +
+          '<div class="field"><label class="small">' + esc(L("Bantuan / Jumlah", "Item / Amount")) + '</label><input type="text" name="item" required placeholder="Bakul makanan / RM200" /></div></div>' +
+          '<div class="field"><label class="small">' + esc(L("Catatan", "Notes")) + '</label><input type="text" name="notes" /></div>' +
+          '<div class="btn-row"><button type="submit" class="btn btn-ok btn-sm">' + icon("check", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline btn-sm" id="wfLogCancel">' + esc(t("btnCancel")) + '</button></div></form>' : '') +
+        (logs.length ? '<details class="hist" style="margin-top:8px"><summary>' + icon("history", "ic-sm") + esc(L("Log Bantuan", "Assistance Log")) + ' (' + logs.length + ')</summary><div style="margin-top:6px">' +
+          logs.map((l) => '<div class="history-item"><strong>' + esc(l.item_or_amount) + '</strong> <span class="muted small">• ' + esc(fmtDay(l.assistance_date)) + (l.recorded_by_name ? ' • ' + esc(l.recorded_by_name) : '') + '</span>' + (l.notes ? '<div>' + esc(l.notes) + '</div>' : '') + '</div>').join("") + '</div></details>' : '') +
+        '<div class="btn-row">' +
+        '<button type="button" class="btn btn-ok btn-sm" data-wf-log="' + esc(h.id) + '">' + icon("plus", "ic-sm") + esc(L("Rekod Bantuan", "Log Assistance")) + '</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-wf-edit="' + esc(h.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" data-wf-del="' + esc(h.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button></div></div>';
+    };
+
+    return backBtn("ajk") +
+      pageHead(t("navAjk"), esc(L("Senarai Kebajikan", "Welfare List")),
+        '<div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" id="wfNewBtn">' + icon("plus", "ic-sm") + esc(t("btnAdd")) + '</button>' +
+        (all.length ? '<button type="button" class="btn btn-outline btn-sm" id="wfCsvBtn">' + icon("download", "ic-sm") + 'CSV</button>' : '') + '</div>',
+        L("Sulit — Akses AJK KRT sahaja.", "Confidential — KRT committee access only.")) +
+      '<div class="note-box amber">' + icon("info", "ic-sm") + '<span>' + esc(L("Notis PDPA: Rekod kebajikan ini mengandungi data peribadi sensitif. Hanya untuk kegunaan penyaluran bantuan oleh AJK KRT dan dilarang dikongsi secara umum.", "PDPA Notice: This welfare register contains sensitive personal data. Strictly for committee assistance coordination and must not be shared publicly.")) + '</span></div>' +
+      form +
+      '<div class="chips">' + [["all", "Semua", "All"], ...WELFARE_CATS].map(([k, ms, en]) =>
+        '<button type="button" class="chip ' + (filter === k ? "active" : "") + '" data-wfilter="' + k + '">' + esc(L(ms, en)) + '</button>'
+      ).join("") + '</div>' +
+      (list.length ? list.map(card).join("") : emptyState("users", L("Tiada rekod kebajikan.", "No welfare records.")));
+  }
+
+  function bindWelfareEvents() {
+    const reload = async () => { await loadTabData("welfare"); render(); };
+    document.getElementById("wfNewBtn")?.addEventListener("click", () => { state.welfareForm = true; state.welfareEdit = null; render(); });
+    document.getElementById("wfCancelForm")?.addEventListener("click", () => { state.welfareForm = false; state.welfareEdit = null; render(); });
+    document.querySelectorAll("[data-wfilter]").forEach((b) => b.addEventListener("click", () => { state.welfareFilter = b.dataset.wfilter; render(); }));
+    document.querySelectorAll("[data-wf-edit]").forEach((b) => b.addEventListener("click", () => {
+      state.welfareEdit = (state.welfare.households || []).find((h) => h.id === b.dataset.wfEdit) || null;
+      state.welfareForm = true; render(); window.scrollTo(0, 0);
+    }));
+    document.getElementById("welfareForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await rpc("rt_save_welfare_household", {
+          p_krt_id: state.activeMembership.krt_id,
+          p_id: document.getElementById("wfId").value || null,
+          p_household_name: document.getElementById("wfName").value.trim(),
+          p_address: document.getElementById("wfAddr").value.trim(),
+          p_phone: document.getElementById("wfPhone").value.trim(),
+          p_category: document.getElementById("wfCat").value,
+          p_needs: document.getElementById("wfNeeds").value.trim(),
+          p_notes: document.getElementById("wfNotes").value.trim(),
+          p_last_assistance_date: document.getElementById("wfLast").value || null
+        });
+        state.welfareForm = false; state.welfareEdit = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    });
+    document.querySelectorAll("[data-wf-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirmDelete"))) return;
+      try { await rpc("rt_delete_welfare_household", { p_id: b.dataset.wfDel }); showToast(t("savedOk"), "ok"); await reload(); }
+      catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.querySelectorAll("[data-wf-log]").forEach((b) => b.addEventListener("click", () => {
+      state.welfareLogFor = b.dataset.wfLog; render();
+    }));
+    document.getElementById("wfLogCancel")?.addEventListener("click", () => { state.welfareLogFor = null; render(); });
+    document.querySelectorAll("[data-wf-log-form]").forEach((f) => f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await rpc("rt_add_welfare_log", {
+          p_household_id: f.dataset.wfLogForm,
+          p_assistance_date: f.querySelector('[name="dt"]').value || todayStr(),
+          p_item_or_amount: f.querySelector('[name="item"]').value.trim(),
+          p_notes: f.querySelector('[name="notes"]').value.trim()
+        });
+        state.welfareLogFor = null; showToast(t("savedOk"), "ok"); await reload();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+    }));
+    document.getElementById("wfCsvBtn")?.addEventListener("click", () => {
+      const rows = (state.welfare.households || []).map((h) => [
+        h.household_name, h.address, h.phone || "", welfareCatLabel(h.category), h.needs || "", h.notes || "", h.last_assistance_date || "", (h.logs || []).length
+      ]);
+      downloadCsv("kebajikan-krt-" + todayStr() + ".csv", ["Nama", "Alamat", "Telefon", "Kategori", "Keperluan", "Catatan", "Bantuan Terakhir", "Bil. Log"], rows);
+    });
+  }
+
   /* ---------- QR registration poster ---------- */
   function registerUrl(krtId) {
     const base = location.origin + location.pathname.replace(/index\.html$/, "");
@@ -2177,7 +2536,8 @@
       '<div class="field"><label for="kpGarden">' + esc(t("gardenAboutLabel")) + '</label><textarea id="kpGarden" rows="3">' + esc(k.garden_about || "") + '</textarea></div>' +
       '<button type="submit" class="btn btn-primary btn-full">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button></form></div>' +
       '<div class="card"><h3 class="card-title">' + esc(t("posterMenu")) + '</h3><p class="muted small">' + esc(t("posterSub")) + '</p><button type="button" class="btn btn-outline btn-full" id="openPosterBtn">' + icon("qr", "ic-sm") + esc(t("posterMenu")) + '</button></div>' +
-      '<div class="card"><h3 class="card-title">' + esc(t("srsTitle")) + '</h3><button type="button" class="btn btn-outline btn-full" data-go="srs" data-from="ajk">' + icon("shieldCheck", "ic-sm") + esc(t("srsManage")) + '</button></div>';
+      '<div class="card"><h3 class="card-title">' + esc(t("srsTitle")) + '</h3><button type="button" class="btn btn-outline btn-full" data-go="srs" data-from="ajk">' + icon("shieldCheck", "ic-sm") + esc(t("srsManage")) + '</button></div>' +
+      '<div class="card"><h3 class="card-title">' + esc(L("Senarai Kebajikan", "Welfare List")) + '</h3><p class="muted small">' + esc(L("Rekod isi rumah OKU, warga emas, ibu tunggal & B40 (akses AJK sahaja).", "Confidential household welfare register (committee access only).")) + '</p><button type="button" class="btn btn-outline btn-full" data-go="welfare">' + icon("users", "ic-sm") + esc(L("Buka Senarai Kebajikan", "Open Welfare List")) + '</button></div>';
   }
   function bindKrtProfileEvents() {
     document.getElementById("openPosterBtn")?.addEventListener("click", () => switchTab("poster"));
@@ -2296,6 +2656,9 @@
         else if (hash === "sos") state.tab = "sos";
         else if (["bisnes", "biz"].includes(hash)) state.tab = "biz";
         else if (["profil", "profile"].includes(hash)) state.tab = "profile";
+        else if (["undian", "polls"].includes(hash)) state.tab = "polls";
+        else if (["tempahan", "bookings"].includes(hash)) state.tab = "bookings";
+        else if (["kebajikan", "welfare"].includes(hash) && isCommittee()) state.tab = "welfare";
         else if (["ajk", "poster"].includes(hash) && isCommittee()) state.tab = hash;
         else if (["srs", "tentang", "about", "kebun", "garden", "undang", "legal"].includes(hash)) state.tab = { srs: "srs", tentang: "about", about: "about", kebun: "garden", garden: "garden", undang: "legal", legal: "legal" }[hash];
         await loadTabData(state.tab);
@@ -2327,7 +2690,7 @@
     navigationSeq++;
     closeForms();
     Object.assign(state, { complaints: [], allComplaints: [], notices: [], businesses: [], members: [], report: null,
-      homeComplaints: [], srs: null, about: null, garden: null, legal: null, gps: null,
+      homeComplaints: [], srs: null, about: null, garden: null, legal: null, polls: null, bookings: null, welfare: null, gps: null,
       ajkSub: "cases", noticeFilter: "all", bizFilter: "all", bizSearch: "", caseFilter: "all",
       ratingDraft: {}, confirmEmail: "", existingEmail: "", pendingProfile: null, resetResult: null });
     recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
