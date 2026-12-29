@@ -846,7 +846,11 @@
             body: JSON.stringify({ krt_id: krtId, full_name: fullName, unit_address: unitAddress, phone, password, pdpa_consent: pdpa })
           });
           const resData = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(resData.error || L("Pendaftaran gagal.", "Registration failed."));
+          if (!resp.ok) {
+            const signupErr = new Error(resData.error || L("Pendaftaran gagal.", "Registration failed."));
+            signupErr.serverFailure = resp.status >= 500 || !resData.error || resData.error === "Pendaftaran gagal. Sila cuba lagi.";
+            throw signupErr;
+          }
           const { error: signInErr } = await sb.auth.signInWithPassword({ email: resData.email, password });
           if (signInErr) throw signInErr;
           showToast(L("Pendaftaran diterima! Menunggu pengesahan AJK.", "Registration received! Pending committee approval."), "ok");
@@ -872,7 +876,17 @@
           render();
           window.scrollTo({ top: 0, behavior: "instant" });
         }
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+      } catch (err) {
+        const msg = String((err && err.message) || "");
+        const serverFailure = (err && (err.serverFailure || Number(err.status) >= 500 || ["25006", "53100", "57P03"].includes(err.code))) ||
+          /read.only|database error|disk full|no space left|internal server error|service unavailable|failed to fetch|networkerror|load failed|Ralat pelayan/i.test(msg);
+        if (serverFailure) {
+          showToast(L("Pendaftaran tidak tersedia buat sementara waktu kerana sistem sedang mengalami masalah. Sila cuba lagi kemudian atau hubungi AJK KRT.", "Registration is temporarily unavailable because the system is experiencing a problem. Please try again later or contact the KRT committee."), "error");
+        } else {
+          showToast(t("errGeneric") + msg, "error");
+        }
+        btn.disabled = false;
+      }
     });
   }
 
