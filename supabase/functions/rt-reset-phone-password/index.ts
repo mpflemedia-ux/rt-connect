@@ -51,7 +51,16 @@ Deno.serve(async (req: Request) => {
     });
     if (chkErr) throw chkErr;
     if (!check || !check.ok) {
-      return jsonRes({ error: check?.error || "Forbidden" }, check?.error === "Committee role required" ? 403 : 400);
+      return jsonRes({ error: check?.error || "Forbidden" }, (check?.protected === true || check?.error === "Committee role required") ? 403 : 400);
+    }
+
+    const { data: resetAllowed, error: guardErr } = await admin.rpc("rt_svc_platform_admin_reset_allowed", {
+      p_caller_uid: callerData.user.id,
+      p_target_uid: check.user_id
+    });
+    if (guardErr) throw guardErr;
+    if (resetAllowed !== true) {
+      return jsonRes({ error: "Akaun Admin Platform dilindungi. Hanya pemilik akaun boleh mengubahnya." }, 403);
     }
 
     const tempPassword = genTempPassword();

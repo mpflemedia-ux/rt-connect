@@ -1593,7 +1593,16 @@
 
   function renderAjkMembers() {
     if (!state.members.length) return emptyState("users", t("noMembers"));
+    const viewerIsAdmin = (state.memberships || []).some((x) => x.role === "platform_admin" && x.status === "approved");
+    const viewerId = state.session?.user?.id;
+    const isProtectedMember = (m) => !!m && m.role === "platform_admin" && !(viewerIsAdmin && m.user_id === viewerId);
     return state.members.map((m) => {
+    if (isProtectedMember(m)) {
+      return '<div class="card" data-member-card="' + esc(m.id) + '"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row" style="flex-wrap:wrap;gap:6px"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
+        '<div style="margin-top:8px"><span class="badge badge-primary" style="display:inline-flex;align-items:center;gap:5px"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' + esc(L("Admin Platform — dilindungi", "Platform Admin — protected")) + '</span></div>' +
+        '<div class="muted small" style="margin-top:6px">' + esc(L("Hanya pemilik akaun ini boleh mengubahnya.", "Only the owner of this account can change it.")) + '</div>' +
+        '</div></div></div>';
+    }
     const notify = memberNotifyInfo(m);
     return '<div class="card" data-member-card="' + esc(m.id) + '"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
       '<div class="muted small">' + esc(m.unit_address) + ' • ' + esc(m.phone) + '</div>' +
@@ -1617,6 +1626,15 @@
       (notify ? '<div class="btn-row"><a class="btn btn-wa btn-sm member-notify-resend" data-m-notify="' + esc(m.id) + '" target="_blank" rel="noopener" href="' + esc(notify.url) + '">' + icon("message", "ic-sm") + esc(t("waNotifyButton")) + '</a></div>' : "") +
       '</div>';
     }).join("");
+  }
+
+  function canManageMemberCard(mid) {
+    const m = (state.members || []).find((x) => x.id === mid);
+    if (!m || m.role !== "platform_admin") return true;
+    const own = m.user_id === state.session?.user?.id &&
+      (state.memberships || []).some((x) => x.role === "platform_admin" && x.status === "approved");
+    if (!own) showToast(L("Admin Platform — dilindungi", "Platform Admin — protected"), "error");
+    return own;
   }
 
   function renderAjkBiz() {
@@ -1675,6 +1693,7 @@
     document.querySelectorAll("[data-m-act]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const mid = btn.dataset.mid;
+        if (!canManageMemberCard(mid)) return;
         let override = false;
         try {
           const mem = (state.members || []).find((x) => x.id === mid);
@@ -1706,6 +1725,7 @@
     });
     document.querySelectorAll("[data-m-verify]").forEach((cb) => {
       cb.addEventListener("change", async () => {
+        if (!canManageMemberCard(cb.dataset.mVerify)) { cb.checked = !cb.checked; return; }
         cb.disabled = true;
         try {
           await rpc("rt_set_phone_verified", { p_member_id: cb.dataset.mVerify, p_verified: cb.checked });
@@ -1760,6 +1780,7 @@
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
     document.querySelectorAll("[data-m-reset]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!canManageMemberCard(btn.dataset.mReset)) return;
       if (!confirm(L("Set semula kata laluan sementara untuk penduduk ini?", "Reset a temporary password for this resident?"))) return;
       btn.disabled = true;
       try {
@@ -1781,6 +1802,7 @@
       catch (e) { showToast(btn.dataset.copyPw, "ok"); }
     }));
     document.querySelectorAll("[data-m-srs]").forEach((cb) => cb.addEventListener("change", async () => {
+      if (!canManageMemberCard(cb.dataset.mSrs)) { cb.checked = !cb.checked; return; }
       try { await rpc("rt_set_member_srs", { p_member_id: cb.dataset.mSrs, p_is_srs: cb.checked }); showToast(t("savedOk"), "ok"); }
       catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
     }));
@@ -1837,7 +1859,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=16";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=17";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
