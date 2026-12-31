@@ -471,3 +471,17 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .ajk-tier-title::before, .ajk-tier-title::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
 .ajk-actions { justify-content: center; margin-top: auto; padding-top: 6px; }
 .ajk-chair .ajk-actions { flex-basis: 100%; margin: 0; padding: 0; }
+
+/* KP-11: AJK member search/filter, activity log, delete member */
+.member-tools { margin-bottom: 12px; }
+.member-search { display: block; width: 100%; min-width: 0; box-sizing: border-box; min-height: 46px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 12px; font: inherit; font-size: 0.95rem; background: #fff; color: var(--text); margin-bottom: 10px; }
+.member-search:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
+.chips.member-chips { flex-wrap: wrap; overflow: visible; gap: 6px; }
+.member-chips .chip { padding: 8px 12px; font-size: 0.85rem; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.chip-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #EDF0F5; color: #334155; font-size: 0.76rem; font-weight: 800; }
+.chip.active .chip-count { background: rgba(255,255,255,.25); color: inherit; }
+.member-shown { margin: -2px 0 8px; }
+.audit-row .badge { white-space: nowrap; }
+.member-delete-btn { border-color: #E5484D; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 340px) { .member-chips .chip { padding: 7px 10px; font-size: 0.8rem; } }

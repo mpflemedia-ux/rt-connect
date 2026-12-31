@@ -55,6 +55,10 @@
     notices: [],
     businesses: [],
     members: [],
+    memberSearch: "",
+    memberFilter: null,
+    auditLog: [],
+    auditFilter: "all",
     report: null,
     reportYear: new Date().getFullYear(),
     reportMonth: new Date().getMonth() + 1,
@@ -313,6 +317,7 @@
         let detail = Promise.resolve(null);
         if (sub === "cases") detail = rpc("rt_list_complaints", { p_krt_id: krtId, p_scope: "all" }).then((d) => { state.allComplaints = d; });
         else if (sub === "members") detail = rpc("rt_list_members", { p_krt_id: krtId }).then((d) => { state.members = d; });
+        else if (sub === "log") detail = rpc("rt_list_member_audit", { p_krt_id: krtId, p_action: "all", p_limit: 200 }).then((d) => { state.auditLog = d || []; });
         else if (sub === "biz") detail = rpc("rt_list_businesses", { p_krt_id: krtId, p_include_pending: true }).then((d) => { state.businesses = d; });
         else if (sub === "report") detail = rpc("rt_monthly_summary", { p_krt_id: krtId, p_year: state.reportYear, p_month: state.reportMonth }).then((d) => { state.report = d; });
         await Promise.all([rpc("rt_get_home_bundle", { p_krt_id: krtId }).then((d) => { state.bundle = d; }), detail]);
@@ -1497,11 +1502,12 @@
       stat("ok", "checkCircle", dash.complaints_resolved || 0, t("statResolvedComp")) +
       stat("warn", "users", (dash.pending_residents || 0) + (dash.pending_businesses || 0), t("statPendingRes") + " / " + t("navBiz")) +
       '</div><div class="seg-tabs">' +
-      [["cases", t("ajkTabCases")], ["members", t("ajkTabMembers")], ["biz", t("ajkTabBiz")], ["report", t("ajkTabReport")], ["settings", t("ajkTabSettings")]].map(([id, lbl]) =>
+      [["cases", t("ajkTabCases")], ["members", t("ajkTabMembers")], ["log", L("Log Aktiviti", "Activity Log")], ["biz", t("ajkTabBiz")], ["report", t("ajkTabReport")], ["settings", t("ajkTabSettings")]].map(([id, lbl]) =>
         '<button type="button" class="seg-tab ' + (state.ajkSub === id ? "active" : "") + '" data-ajksub="' + id + '">' + esc(lbl) + '</button>'
       ).join("") + '</div>' +
       (state.ajkSub === "cases" ? renderAjkCases() : "") +
       (state.ajkSub === "members" ? renderAjkMembers() : "") +
+      (state.ajkSub === "log" ? renderAjkLog() : "") +
       (state.ajkSub === "biz" ? renderAjkBiz() : "") +
       (state.ajkSub === "report" ? renderAjkReport() : "") +
       (state.ajkSub === "settings" ? (
@@ -1584,6 +1590,7 @@
     dialog.innerHTML = html;
     document.body.appendChild(dialog);
     const close = () => { state.memberNotifyPrompt = null; dialog.remove(); };
+    dialog.querySelector("#memberNotifySend").addEventListener("click", () => logMemberNotify(m.id));
     dialog.querySelector("#memberNotifyClose").addEventListener("click", close);
     dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
     dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
@@ -1591,12 +1598,95 @@
     else dialog.setAttribute("open", "");
   }
 
-  function renderAjkMembers() {
+  const MEMBER_FILTERS = ["all", "pending", "approved", "rejected", "unverified", "srs"];
+
+  function memberFilterLabel(f) {
+    return { all: t("kindAll"), pending: t("pendingShort"), approved: t("approvedShort"), rejected: t("rejectedShort"),
+      unverified: L("Belum disahkan", "Not verified"), srs: "SRS" }[f] || f;
+  }
+
+  function memberMatchesFilter(m, f) {
+    if (f === "all") return true;
+    if (f === "unverified") return !m.phone_verified;
+    if (f === "srs") return !!m.is_srs;
+    return m.status === f;
+  }
+
+  function memberMatchesSearch(m, q) {
+    q = String(q || "").trim().toLowerCase();
+    if (!q) return true;
+    const hay = [m.full_name, m.phone, m.unit_address, m.verify_code].map((x) => String(x || "").toLowerCase());
+    if (hay.some((h) => h.includes(q))) return true;
+    const digits = q.replace(/[^0-9]/g, "");
+    if (digits.length >= 3) {
+      const ph = String(m.phone || "").replace(/[^0-9]/g, "");
+      const local = digits.startsWith("60") ? "0" + digits.slice(2) : digits;
+      if (ph.includes(digits) || ph.includes(local) || ("0" + ph.replace(/^60/, "")).includes(local)) return true;
+    }
+    return false;
+  }
+
+  function currentMemberFilter() {
+    if (state.memberFilter && MEMBER_FILTERS.includes(state.memberFilter)) return state.memberFilter;
+    return (state.members || []).some((m) => m.status === "pending") ? "pending" : "all";
+  }
+
+  function filteredMembers() {
+    const f = currentMemberFilter();
+    return (state.members || []).filter((m) => memberMatchesFilter(m, f) && memberMatchesSearch(m, state.memberSearch));
+  }
+
+  function memberToolsHtml() {
+    const all = state.members || [];
+    const cur = currentMemberFilter();
+    return '<div class="member-tools">' +
+      '<label class="sr-only" for="memberSearch">' + esc(L("Cari penduduk", "Search residents")) + '</label>' +
+      '<input type="search" id="memberSearch" class="member-search" autocomplete="off" placeholder="' + esc(L("Cari nama, telefon, alamat atau kod RT-xxxxxx", "Search name, phone, address or code RT-xxxxxx")) + '" value="' + esc(state.memberSearch || "") + '" />' +
+      '<div class="chips member-chips" role="group" aria-label="' + esc(L("Tapis penduduk", "Filter residents")) + '">' +
+      MEMBER_FILTERS.map((f) => {
+        const n = all.filter((m) => memberMatchesFilter(m, f)).length;
+        return '<button type="button" class="chip ' + (cur === f ? "active" : "") + '" data-mfilter="' + f + '" aria-pressed="' + (cur === f) + '">' + esc(memberFilterLabel(f)) + ' <span class="chip-count">' + n + '</span></button>';
+      }).join("") + '</div>' +
+      '<div class="muted small member-shown" id="memberShownCount"></div></div>';
+  }
+
+  function memberListHtml() {
+    const list = filteredMembers();
     if (!state.members.length) return emptyState("users", t("noMembers"));
+    if (!list.length) return emptyState("users", L("Tiada penduduk yang sepadan.", "No matching residents."));
+    return renderMemberCards(list);
+  }
+
+  function refreshMemberList() {
+    const box = document.getElementById("memberList");
+    if (!box) return;
+    box.innerHTML = memberListHtml();
+    const cnt = document.getElementById("memberShownCount");
+    if (cnt) cnt.textContent = L("Dipaparkan: ", "Showing: ") + filteredMembers().length + " / " + state.members.length;
+    const cur = currentMemberFilter();
+    document.querySelectorAll("[data-mfilter]").forEach((b) => {
+      const on = b.dataset.mfilter === cur;
+      b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on));
+    });
+    bindMemberCardEvents();
+    renderMemberNotifyDialog();
+  }
+
+  function canDeleteMembers() {
+    const m = state.activeMembership;
+    return !!(m && m.status === "approved" && (m.role === "pengerusi" || m.role === "platform_admin"));
+  }
+
+  function renderAjkMembers() {
+    return memberToolsHtml() + '<div id="memberList">' + memberListHtml() + '</div>';
+  }
+
+  function renderMemberCards(list) {
+    if (!list.length) return emptyState("users", t("noMembers"));
     const viewerIsAdmin = (state.memberships || []).some((x) => x.role === "platform_admin" && x.status === "approved");
     const viewerId = state.session?.user?.id;
     const isProtectedMember = (m) => !!m && m.role === "platform_admin" && !(viewerIsAdmin && m.user_id === viewerId);
-    return state.members.map((m) => {
+    return list.map((m) => {
     if (isProtectedMember(m)) {
       return '<div class="card" data-member-card="' + esc(m.id) + '"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row" style="flex-wrap:wrap;gap:6px"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
         '<div style="margin-top:8px"><span class="badge badge-primary" style="display:inline-flex;align-items:center;gap:5px"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' + esc(L("Admin Platform — dilindungi", "Platform Admin — protected")) + '</span></div>' +
@@ -1623,6 +1713,7 @@
       (m.is_phone_user ? '<button type="button" class="btn btn-outline btn-sm" data-m-reset="' + esc(m.id) + '">' + icon("refresh", "ic-sm") + esc(L("Set Semula Kata Laluan", "Reset Password")) + '</button>' : "") +
       '</div>' +
       (state.resetResult && state.resetResult.id === m.id ? '<div class="note-box" style="margin-top:10px;flex-direction:column;align-items:flex-start;gap:6px"><div><strong>' + esc(L("Kata laluan sementara (dipapar sekali):", "Temporary password (shown once):")) + '</strong> <code style="font-size:1.05rem;font-weight:800;letter-spacing:0.06em;padding:2px 6px;background:#fff;border-radius:6px">' + esc(state.resetResult.pw) + '</code></div><button type="button" class="btn btn-primary btn-sm" data-copy-pw="' + esc(state.resetResult.pw) + '">' + esc(L("Salin Kata Laluan", "Copy Password")) + '</button></div>' : "") +
+      (canDeleteMembers() && m.role !== "platform_admin" && m.user_id !== viewerId ? '<div class="btn-row"><button type="button" class="btn btn-danger btn-sm member-delete-btn" data-m-delete="' + esc(m.id) + '">' + icon("trash", "ic-sm") + esc(L("Padam Ahli", "Delete Member")) + '</button></div>' : "") +
       (notify ? '<div class="btn-row"><a class="btn btn-wa btn-sm member-notify-resend" data-m-notify="' + esc(m.id) + '" target="_blank" rel="noopener" href="' + esc(notify.url) + '">' + icon("message", "ic-sm") + esc(t("waNotifyButton")) + '</a></div>' : "") +
       '</div>';
     }).join("");
@@ -1635,6 +1726,52 @@
       (state.memberships || []).some((x) => x.role === "platform_admin" && x.status === "approved");
     if (!own) showToast(L("Admin Platform — dilindungi", "Platform Admin — protected"), "error");
     return own;
+  }
+
+  function auditActionLabel(a) {
+    return {
+      approve: L("Lulus", "Approved"), reject: L("Tolak", "Rejected"), status_change: L("Tukar status", "Status changed"),
+      role_change: L("Tukar peranan", "Role changed"), srs_on: L("SRS: ditanda", "SRS: marked"), srs_off: L("SRS: dibuang", "SRS: removed"),
+      phone_verified: L("Nombor disahkan", "Number verified"), phone_unverified: L("Pengesahan nombor dibatal", "Verification removed"),
+      password_reset: L("Set semula kata laluan", "Password reset"), whatsapp_notify: L("Maklum WhatsApp", "WhatsApp notify"),
+      delete: L("Padam ahli", "Member deleted")
+    }[a] || a;
+  }
+
+  function fmtMyt(iso) {
+    try {
+      return new Date(iso).toLocaleString(state.lang === "en" ? "en-MY" : "ms-MY", { timeZone: "Asia/Kuala_Lumpur", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) + " MYT";
+    } catch (e) { return String(iso || ""); }
+  }
+
+  function auditDetailText(l) {
+    const d = l.details || {};
+    const parts = [];
+    if (l.action === "role_change" && d.from) parts.push(t("role_" + d.from) + " → " + t("role_" + d.to));
+    if (l.action === "status_change" && d.from) parts.push(d.from + " → " + d.to);
+    if (l.action === "delete") {
+      if (d.phone) parts.push(L("Telefon: ", "Phone: ") + d.phone);
+      if (d.unit_address) parts.push(d.unit_address);
+    }
+    return parts.join(" • ");
+  }
+
+  function renderAjkLog() {
+    const filters = [["all", t("kindAll")], ["approve", L("Lulus", "Approved")], ["reject", L("Tolak", "Rejected")], ["role_change", L("Tukar peranan", "Role changed")],
+      ["srs", "SRS"], ["phone", L("Pengesahan nombor", "Number verification")], ["password_reset", L("Set semula kata laluan", "Password reset")],
+      ["whatsapp_notify", "WhatsApp"], ["delete", L("Padam", "Deleted")]];
+    const f = state.auditFilter || "all";
+    const rows = (state.auditLog || []).filter((l) => f === "all" || (f === "srs" ? ["srs_on", "srs_off"].includes(l.action) : f === "phone" ? ["phone_verified", "phone_unverified"].includes(l.action) : l.action === f));
+    return '<div class="card audit-head"><h3 class="card-title">' + esc(L("Log Aktiviti AJK", "AJK Activity Log")) + '</h3>' +
+      '<p class="muted small" style="margin:0">' + esc(L("Rekod siapa meluluskan, menolak, menukar atau memadam ahli. Log ini tidak boleh diubah atau dipadam.", "Record of who approved, rejected, changed or deleted members. This log cannot be edited or deleted.")) + '</p></div>' +
+      '<div class="chips member-chips">' + filters.map(([id, lbl]) => '<button type="button" class="chip ' + (f === id ? "active" : "") + '" data-auditfilter="' + id + '">' + esc(lbl) + '</button>').join("") + '</div>' +
+      (rows.length ? rows.map((l) => {
+        const det = auditDetailText(l);
+        return '<div class="card audit-row" data-audit-action="' + esc(l.action) + '"><div class="row" style="flex-wrap:wrap;gap:6px"><span class="badge ' + (l.action === "delete" || l.action === "reject" ? "badge-danger" : l.action === "approve" ? "badge-ok" : "badge-neutral") + ' badge-nodot">' + esc(auditActionLabel(l.action)) + '</span><strong>' + esc(l.target_name || "-") + '</strong></div>' +
+          '<div class="small" style="margin-top:6px">' + esc(L("Oleh: ", "By: ")) + esc(l.actor_name || L("Sistem", "System")) + '</div>' +
+          (det ? '<div class="muted small">' + esc(det) + '</div>' : "") +
+          '<div class="muted small">' + esc(fmtMyt(l.created_at)) + '</div></div>';
+      }).join("") : emptyState("clipboard", L("Tiada rekod aktiviti.", "No activity records.")));
   }
 
   function renderAjkBiz() {
@@ -1667,29 +1804,53 @@
       ) : "") + '</div>';
   }
 
-  function bindAjkEvents() {
-    document.querySelectorAll("[data-ajksub]").forEach((b) => b.addEventListener("click", async () => {
-      const sub = b.dataset.ajksub;
-      state.ajkSub = sub;
-      document.querySelectorAll("[data-ajksub]").forEach((el) => el.classList.toggle("active", el === b));
-      b.setAttribute("aria-busy", "true");
-      await loadTabData("ajk");
-      if (state.tab === "ajk" && state.ajkSub === sub && state.session) render();
-    }));
-    document.querySelectorAll("[data-cfilter]").forEach((b) => b.addEventListener("click", () => { state.caseFilter = b.dataset.cfilter; render(); }));
-    document.querySelectorAll("[data-ajk-save-comp]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const cid = btn.dataset.ajkSaveComp; btn.disabled = true;
-        try {
-          await rpc("rt_update_complaint_status", {
-            p_complaint_id: cid, p_status: document.getElementById("ajk-st-" + cid).value,
-            p_assigned_to_name: document.getElementById("ajk-as-" + cid).value.trim() || null,
-            p_note: document.getElementById("ajk-nt-" + cid).value.trim() || null
-          });
-          showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
-        } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
-      });
+
+  function logMemberNotify(mid) {
+    if (!mid) return;
+    rpc("rt_log_member_notify", { p_member_id: mid }).catch(() => {});
+  }
+
+  function openDeleteMemberDialog(mid) {
+    const m = (state.members || []).find((x) => x.id === mid);
+    if (!m || !canDeleteMembers() || m.role === "platform_admin") return;
+    document.getElementById("memberDeleteDialog")?.remove();
+    const dialog = document.createElement("dialog");
+    dialog.id = "memberDeleteDialog";
+    dialog.className = "member-notify-dialog member-delete-dialog no-print";
+    dialog.setAttribute("aria-labelledby", "memberDeleteTitle");
+    dialog.innerHTML =
+      '<h2 id="memberDeleteTitle" class="card-title">' + esc(L("Padam Ahli", "Delete Member")) + '</h2>' +
+      '<p>' + esc(L("Anda pasti mahu memadam ", "Are you sure you want to delete ")) + '<strong>' + esc(m.full_name) + '</strong>' + esc(m.phone && m.phone !== "-" ? " (" + m.phone + ")" : "") + '?</p>' +
+      '<p class="muted small">' + esc(L("Data penduduk ini dalam RT Connect (aduan, RSVP, jawapan tinjauan, tempahan, SRS) akan dipadam. Tindakan ini tidak boleh dibatalkan.", "This resident's RT Connect data (complaints, RSVPs, poll answers, bookings, SRS) will be deleted. This action cannot be undone.")) + '</p>' +
+      '<div class="member-notify-actions"><button type="button" class="btn btn-danger btn-full" id="memberDeleteConfirm">' + esc(L("Ya, Padam Ahli", "Yes, Delete Member")) + '</button>' +
+      '<button type="button" class="btn btn-outline btn-full" id="memberDeleteCancel">' + esc(L("Batal", "Cancel")) + '</button></div>';
+    document.body.appendChild(dialog);
+    const close = () => dialog.remove();
+    dialog.querySelector("#memberDeleteCancel").addEventListener("click", close);
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
+    dialog.querySelector("#memberDeleteConfirm").addEventListener("click", async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try {
+        const token = state.session && state.session.access_token;
+        const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-reset-phone-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey, "Authorization": "Bearer " + token },
+          body: JSON.stringify({ action: "delete_member", member_id: mid })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || L("Gagal memadam ahli.", "Failed to delete member."));
+        close();
+        if (state.memberNotifyPrompt && state.memberNotifyPrompt.id === mid) state.memberNotifyPrompt = null;
+        showToast(L("Ahli dipadam: ", "Member deleted: ") + m.full_name, "ok");
+        await loadTabData("ajk"); render();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
     });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
+  function bindMemberCardEvents() {
     document.querySelectorAll("[data-m-act]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const mid = btn.dataset.mid;
@@ -1732,6 +1893,65 @@
           showToast(cb.checked ? L("Nombor ditanda disahkan.", "Number marked as verified.") : L("Pengesahan nombor dibatalkan.", "Number verification removed."), "ok");
           await loadTabData("ajk"); render();
         } catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.disabled = false; cb.checked = !cb.checked; }
+      });
+    });
+    document.querySelectorAll("[data-m-reset]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!canManageMemberCard(btn.dataset.mReset)) return;
+      if (!confirm(L("Set semula kata laluan sementara untuk penduduk ini?", "Reset a temporary password for this resident?"))) return;
+      btn.disabled = true;
+      try {
+        const token = state.session && state.session.access_token;
+        const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-reset-phone-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey, "Authorization": "Bearer " + token },
+          body: JSON.stringify({ member_id: btn.dataset.mReset })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || L("Gagal set semula.", "Reset failed."));
+        state.resetResult = { id: btn.dataset.mReset, pw: data.temp_password };
+        showToast(L("Kata laluan sementara dijana.", "Temporary password generated."), "ok");
+        render();
+      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
+    }));
+    document.querySelectorAll("[data-copy-pw]").forEach((btn) => btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copyPw); showToast(L("Disalin!", "Copied!"), "ok"); }
+      catch (e) { showToast(btn.dataset.copyPw, "ok"); }
+    }));
+    document.querySelectorAll("[data-m-srs]").forEach((cb) => cb.addEventListener("change", async () => {
+      if (!canManageMemberCard(cb.dataset.mSrs)) { cb.checked = !cb.checked; return; }
+      try { await rpc("rt_set_member_srs", { p_member_id: cb.dataset.mSrs, p_is_srs: cb.checked }); showToast(t("savedOk"), "ok"); }
+      catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
+    }));
+    document.querySelectorAll("[data-m-delete]").forEach((btn) => btn.addEventListener("click", () => openDeleteMemberDialog(btn.dataset.mDelete)));
+    document.querySelectorAll("[data-m-notify]").forEach((a) => a.addEventListener("click", () => logMemberNotify(a.dataset.mNotify)));
+    const mcnt = document.getElementById("memberShownCount");
+    if (mcnt) mcnt.textContent = L("Dipaparkan: ", "Showing: ") + filteredMembers().length + " / " + state.members.length;
+  }
+
+  function bindAjkEvents() {
+    document.getElementById("memberSearch")?.addEventListener("input", (e) => { state.memberSearch = e.target.value; refreshMemberList(); });
+    document.querySelectorAll("[data-mfilter]").forEach((b) => b.addEventListener("click", () => { state.memberFilter = b.dataset.mfilter; refreshMemberList(); }));
+    document.querySelectorAll("[data-auditfilter]").forEach((b) => b.addEventListener("click", () => { state.auditFilter = b.dataset.auditfilter; render(); }));
+    document.querySelectorAll("[data-ajksub]").forEach((b) => b.addEventListener("click", async () => {
+      const sub = b.dataset.ajksub;
+      state.ajkSub = sub;
+      document.querySelectorAll("[data-ajksub]").forEach((el) => el.classList.toggle("active", el === b));
+      b.setAttribute("aria-busy", "true");
+      await loadTabData("ajk");
+      if (state.tab === "ajk" && state.ajkSub === sub && state.session) render();
+    }));
+    document.querySelectorAll("[data-cfilter]").forEach((b) => b.addEventListener("click", () => { state.caseFilter = b.dataset.cfilter; render(); }));
+    document.querySelectorAll("[data-ajk-save-comp]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const cid = btn.dataset.ajkSaveComp; btn.disabled = true;
+        try {
+          await rpc("rt_update_complaint_status", {
+            p_complaint_id: cid, p_status: document.getElementById("ajk-st-" + cid).value,
+            p_assigned_to_name: document.getElementById("ajk-as-" + cid).value.trim() || null,
+            p_note: document.getElementById("ajk-nt-" + cid).value.trim() || null
+          });
+          showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
+        } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
       });
     });
     document.getElementById("verifyWaForm")?.addEventListener("submit", async (e) => {
@@ -1779,33 +1999,7 @@
         showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     });
-    document.querySelectorAll("[data-m-reset]").forEach((btn) => btn.addEventListener("click", async () => {
-      if (!canManageMemberCard(btn.dataset.mReset)) return;
-      if (!confirm(L("Set semula kata laluan sementara untuk penduduk ini?", "Reset a temporary password for this resident?"))) return;
-      btn.disabled = true;
-      try {
-        const token = state.session && state.session.access_token;
-        const resp = await fetch(CFG.supabaseUrl + "/functions/v1/rt-reset-phone-password", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "apikey": CFG.supabaseKey, "Authorization": "Bearer " + token },
-          body: JSON.stringify({ member_id: btn.dataset.mReset })
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data.ok) throw new Error(data.error || L("Gagal set semula.", "Reset failed."));
-        state.resetResult = { id: btn.dataset.mReset, pw: data.temp_password };
-        showToast(L("Kata laluan sementara dijana.", "Temporary password generated."), "ok");
-        render();
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); btn.disabled = false; }
-    }));
-    document.querySelectorAll("[data-copy-pw]").forEach((btn) => btn.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(btn.dataset.copyPw); showToast(L("Disalin!", "Copied!"), "ok"); }
-      catch (e) { showToast(btn.dataset.copyPw, "ok"); }
-    }));
-    document.querySelectorAll("[data-m-srs]").forEach((cb) => cb.addEventListener("change", async () => {
-      if (!canManageMemberCard(cb.dataset.mSrs)) { cb.checked = !cb.checked; return; }
-      try { await rpc("rt_set_member_srs", { p_member_id: cb.dataset.mSrs, p_is_srs: cb.checked }); showToast(t("savedOk"), "ok"); }
-      catch (err) { showToast(t("errGeneric") + err.message, "error"); cb.checked = !cb.checked; }
-    }));
+    bindMemberCardEvents();
     bindKrtProfileEvents();
     bindGoEvents();
     bindPhotoButtons();
@@ -1859,7 +2053,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=17";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=18";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2886,6 +3080,7 @@
         else if (["tempahan", "bookings"].includes(hash)) state.tab = "bookings";
         else if (["kebajikan", "welfare"].includes(hash) && isCommittee()) state.tab = "welfare";
         else if (["ajk", "poster"].includes(hash) && isCommittee()) state.tab = hash;
+        else if (["ajk-members", "penduduk"].includes(hash) && isCommittee()) { state.tab = "ajk"; state.ajkSub = "members"; }
         else if (["srs", "tentang", "about", "kebun", "garden", "undang", "legal"].includes(hash)) state.tab = { srs: "srs", tentang: "about", about: "about", kebun: "garden", garden: "garden", undang: "legal", legal: "legal" }[hash];
         await loadTabData(state.tab);
       }
@@ -2917,7 +3112,7 @@
     closeForms();
     Object.assign(state, { complaints: [], allComplaints: [], notices: [], businesses: [], members: [], report: null,
       homeComplaints: [], srs: null, about: null, garden: null, legal: null, polls: null, bookings: null, welfare: null, gps: null,
-      ajkSub: "cases", noticeFilter: "all", bizFilter: "all", bizSearch: "", caseFilter: "all",
+      ajkSub: "cases", memberSearch: "", memberFilter: null, auditFilter: "all", auditLog: [], noticeFilter: "all", bizFilter: "all", bizSearch: "", caseFilter: "all",
       ratingDraft: {}, confirmEmail: "", existingEmail: "", pendingProfile: null, resetResult: null });
     recovery.active = false; recovery.done = false; recovery.error = ""; recovery.forgot = false; recovery.sent = false;
     try {
@@ -2945,6 +3140,14 @@
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
     });
   }
+
+  window.addEventListener("hashchange", async () => {
+    const hash = (location.hash || "").replace("#", "");
+    if (["ajk-members", "penduduk"].includes(hash) && state.session && isCommittee()) {
+      state.tab = "ajk"; state.ajkSub = "members";
+      await loadTabData("ajk"); render();
+    }
+  });
 
   bootSession();
 })();

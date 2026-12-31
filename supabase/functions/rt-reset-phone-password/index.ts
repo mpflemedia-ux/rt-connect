@@ -32,6 +32,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const memberId = String(body.member_id || "").trim();
+    const action = String(body.action || "reset_password").trim();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId)) {
       return jsonRes({ error: "Invalid member_id" }, 400);
     }
@@ -44,6 +45,39 @@ Deno.serve(async (req: Request) => {
 
     const { data: callerData, error: callerErr } = await admin.auth.getUser(token);
     if (callerErr || !callerData?.user) return jsonRes({ error: "Invalid session" }, 401);
+
+    // Padam Ahli: pengerusi / platform_admin only (enforced inside rt_svc_delete_member).
+    if (action === "delete_member") {
+      const { data: callerData, error: callerErr } = await admin.auth.getUser(token);
+      if (callerErr || !callerData?.user) return jsonRes({ error: "Invalid session" }, 401);
+      const { data: del, error: delErr } = await admin.rpc("rt_svc_delete_member", {
+        p_caller_uid: callerData.user.id,
+        p_member_id: memberId
+      });
+      if (delErr) throw delErr;
+      if (!del || !del.ok) return jsonRes({ error: del?.error || "Gagal memadam ahli." }, del?.status || 400);
+
+      let authDeleted = false;
+      let authNote: string | null = null;
+      if (del.delete_auth_user === true && del.user_id) {
+        const { error: authErr } = await admin.auth.admin.deleteUser(del.user_id);
+        if (authErr) {
+          authNote = "Keahlian RT dipadam, tetapi akaun log masuk dikekalkan.";
+          console.error("rt delete member: auth delete failed", authErr.message);
+        } else {
+          authDeleted = true;
+        }
+      }
+      return jsonRes({
+        ok: true,
+        deleted: true,
+        full_name: del.full_name,
+        auth_user_deleted: authDeleted,
+        note: authNote,
+        removed: del.removed || {}
+      });
+    }
+    if (action !== "reset_password") return jsonRes({ error: "Unknown action" }, 400);
 
     const { data: check, error: chkErr } = await admin.rpc("rt_svc_verify_reset_target", {
       p_caller_uid: callerData.user.id,
@@ -66,6 +100,9 @@ Deno.serve(async (req: Request) => {
     const tempPassword = genTempPassword();
     const { error: updErr } = await admin.auth.admin.updateUserById(check.user_id, { password: tempPassword });
     if (updErr) throw updErr;
+
+    await admin.rpc("rt_svc_log_password_reset", { p_caller_uid: callerData.user.id, p_member_id: memberId })
+      .then(() => {}, (e: unknown) => console.error("audit password reset failed", e));
 
     return jsonRes({
       ok: true,
