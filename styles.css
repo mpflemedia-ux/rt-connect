@@ -424,3 +424,12 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .poll-bar-track { height: 8px; border-radius: 99px; background: #E2E8F0; overflow: hidden; }
 .poll-bar-fill { height: 100%; border-radius: 99px; background: var(--navy); transition: width 0.25s ease; }
 .poll-bar-row.mine .poll-bar-fill { background: var(--green); }
+
+/* WhatsApp notification after member review */
+.member-notify-dialog { width: calc(100% - 32px); max-width: 440px; max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: #fff; color: var(--text); box-shadow: 0 20px 50px rgba(15,23,42,.3); }
+.member-notify-dialog::backdrop { background: rgba(15,23,42,.55); }
+.member-notify-dialog p { margin: 6px 0 0; }
+.member-notify-to { overflow-wrap: anywhere; }
+.member-notify-preview { margin: 12px 0 16px; padding: 12px; background: var(--green-soft); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.5; }
+.member-notify-actions { display: grid; gap: 8px; }
+.member-notify-resend { max-width: 100%; }

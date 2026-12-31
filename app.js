@@ -255,6 +255,7 @@
   }
   let navigationSeq = 0;
   async function switchTab(tab) {
+    state.memberNotifyPrompt = null;
     const seq = ++navigationSeq;
     state.tab = tab;
     closeForms();
@@ -668,6 +669,7 @@
       btn.addEventListener("click", exitRecovery);
       card.appendChild(btn);
     }
+    renderMemberNotifyDialog();
     syncHistory();
   }
 
@@ -1518,10 +1520,82 @@
     ).join("") + '</div>' + (list.length ? list.map((c) => renderComplaintCard(c, true)).join("") : emptyState("clipboard", t("noCases")));
   }
 
+  function memberNotifyPhone(raw) {
+    const value = String(raw == null ? "" : raw).trim();
+    if (!value || !/^[+0-9\s().-]+$/.test(value)) return null;
+    let d = value.replace(/[^0-9]/g, "");
+    if (d.startsWith("00")) d = d.slice(2);
+    if (/^1[0-9]{7,9}$/.test(d) && !value.startsWith("+")) d = "60" + d;
+    if (!d) return null;
+    return normMyPhone(d);
+  }
+
+  function memberNotifyInfo(m) {
+    if (!m || (m.status !== "approved" && m.status !== "rejected")) return null;
+    const phone = memberNotifyPhone(m.phone);
+    if (!phone) return null;
+    const active = state.activeMembership || {};
+    const bundled = state.bundle && state.bundle.krt;
+    const krt = bundled && (!m.krt_id || bundled.id === m.krt_id) ? bundled : {};
+    const krtName = krt.name || active.krt_name || "KRT Kampung Sungai Penchala";
+    const signature = "AJK " + krtName;
+    const krtContact = String(krt.contact_phone || "").trim();
+    const contact = krtContact && /[0-9]/.test(krtContact) ? krtContact : "+60 12-379 2774";
+    const reason = String(m.rejection_reason || m.reject_reason || m.rejected_reason || "").trim();
+    const values = {
+      name: m.full_name || "",
+      krt: krtName,
+      link: "https://mpflemedia-ux.github.io/rt-connect/",
+      contact: contact,
+      signature: signature,
+      reason: reason ? "\n" + t("waNotifyReason").replace("{reason}", () => reason) : ""
+    };
+    const template = t(m.status === "approved" ? "waNotifyApprovedMsg" : "waNotifyRejectedMsg");
+    const message = template.replace(/\{(name|krt|link|contact|signature|reason)\}/g, (_, key) => values[key]);
+    return { phone: phone, message: message, url: "https://wa.me/" + phone + "?text=" + encodeURIComponent(message) };
+  }
+
+  function renderMemberNotifyDialog() {
+    const existing = document.getElementById("memberNotifyDialog");
+    const m = state.memberNotifyPrompt;
+    const visible = m && state.session && state.tab === "ajk" && state.ajkSub === "members" &&
+      state.activeMembership && state.activeMembership.status === "approved" && isCommittee() &&
+      (!m.krt_id || m.krt_id === state.activeMembership.krt_id);
+    const info = visible ? memberNotifyInfo(m) : null;
+    if (!info) {
+      state.memberNotifyPrompt = null;
+      if (existing) existing.remove();
+      return;
+    }
+    const html =
+      '<h2 id="memberNotifyTitle" class="card-title">' + esc(t(m.status === "approved" ? "waNotifyApprovedTitle" : "waNotifyRejectedTitle")) + '</h2>' +
+      '<p class="muted small">' + esc(t("waNotifyHint")) + '</p>' +
+      '<p class="small member-notify-to"><strong>' + esc(m.full_name) + '</strong> • +' + esc(info.phone) + '</p>' +
+      '<div class="member-notify-preview">' + esc(info.message) + '</div>' +
+      '<div class="member-notify-actions"><a class="btn btn-cta btn-full" id="memberNotifySend" target="_blank" rel="noopener" href="' + esc(info.url) + '">' + icon("message", "ic-sm") + esc(t("waNotifyButton")) + '</a>' +
+      '<button type="button" class="btn btn-outline btn-full" id="memberNotifyClose">' + esc(t("waNotifyLater")) + '</button></div>';
+    if (existing && existing.dataset.content === html) return;
+    if (existing) existing.remove();
+    const dialog = document.createElement("dialog");
+    dialog.id = "memberNotifyDialog";
+    dialog.className = "member-notify-dialog no-print";
+    dialog.dataset.content = html;
+    dialog.setAttribute("aria-labelledby", "memberNotifyTitle");
+    dialog.innerHTML = html;
+    document.body.appendChild(dialog);
+    const close = () => { state.memberNotifyPrompt = null; dialog.remove(); };
+    dialog.querySelector("#memberNotifyClose").addEventListener("click", close);
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
   function renderAjkMembers() {
     if (!state.members.length) return emptyState("users", t("noMembers"));
-    return state.members.map((m) =>
-      '<div class="card"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
+    return state.members.map((m) => {
+    const notify = memberNotifyInfo(m);
+    return '<div class="card" data-member-card="' + esc(m.id) + '"><div class="biz-head"><span class="avatar">' + initials(m.full_name) + '</span><div style="flex:1;min-width:0"><div class="row"><strong>' + esc(m.full_name) + '</strong>' + memberStatusBadge(m.status) + '</div>' +
       '<div class="muted small">' + esc(m.unit_address) + ' • ' + esc(m.phone) + '</div>' +
       '<div class="row small" style="gap:6px;flex-wrap:wrap;margin-top:4px">' +
       (m.verify_code ? '<span class="pill">' + esc(L("Kod: ", "Code: ")) + '<strong>' + esc(m.verify_code) + '</strong></span>' : "") +
@@ -1540,8 +1614,9 @@
       (m.is_phone_user ? '<button type="button" class="btn btn-outline btn-sm" data-m-reset="' + esc(m.id) + '">' + icon("refresh", "ic-sm") + esc(L("Set Semula Kata Laluan", "Reset Password")) + '</button>' : "") +
       '</div>' +
       (state.resetResult && state.resetResult.id === m.id ? '<div class="note-box" style="margin-top:10px;flex-direction:column;align-items:flex-start;gap:6px"><div><strong>' + esc(L("Kata laluan sementara (dipapar sekali):", "Temporary password (shown once):")) + '</strong> <code style="font-size:1.05rem;font-weight:800;letter-spacing:0.06em;padding:2px 6px;background:#fff;border-radius:6px">' + esc(state.resetResult.pw) + '</code></div><button type="button" class="btn btn-primary btn-sm" data-copy-pw="' + esc(state.resetResult.pw) + '">' + esc(L("Salin Kata Laluan", "Copy Password")) + '</button></div>' : "") +
-      '</div>'
-    ).join("");
+      (notify ? '<div class="btn-row"><a class="btn btn-wa btn-sm member-notify-resend" data-m-notify="' + esc(m.id) + '" target="_blank" rel="noopener" href="' + esc(notify.url) + '">' + icon("message", "ic-sm") + esc(t("waNotifyButton")) + '</a></div>' : "") +
+      '</div>';
+    }).join("");
   }
 
   function renderAjkBiz() {
@@ -1615,8 +1690,17 @@
             if (!confirm(msg)) return;
             override = mem.is_phone_user && isAdmin;
           }
-          await rpc("rt_review_member", { p_member_id: mid, p_status: btn.dataset.mAct, p_role: document.getElementById("m-role-" + mid)?.value || null, p_override_unverified: override });
-          showToast(t("savedOk"), "ok"); await loadTabData("ajk"); render();
+          const nextStatus = btn.dataset.mAct;
+          const reviewed = await rpc("rt_review_member", { p_member_id: mid, p_status: nextStatus, p_role: document.getElementById("m-role-" + mid)?.value || null, p_override_unverified: override });
+          showToast(t("savedOk"), "ok"); await loadTabData("ajk");
+          state.memberNotifyPrompt = null;
+          if (mem && mem.status !== nextStatus && (nextStatus === "approved" || nextStatus === "rejected")) {
+            const current = (state.members || []).find((x) => x.id === mid);
+            const saved = reviewed && typeof reviewed === "object" && reviewed.id === mid ? reviewed : {};
+            const updated = Object.assign({}, mem, current || {}, saved, { status: nextStatus });
+            if (memberNotifyInfo(updated)) state.memberNotifyPrompt = updated;
+          }
+          render();
         } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
       });
     });

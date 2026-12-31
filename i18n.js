@@ -1,6 +1,14 @@
 /* RT Connect Bilingual Dictionary: BM (default) & EN */
 window.RT_I18N = {
   ms: {
+    waNotifyButton: "Maklum melalui WhatsApp",
+    waNotifyApprovedTitle: "Akaun telah diluluskan",
+    waNotifyRejectedTitle: "Permohonan telah ditolak",
+    waNotifyHint: "WhatsApp akan dibuka dengan mesej yang telah disediakan. Semak mesej dan tekan Hantar untuk memaklumkan penduduk.",
+    waNotifyLater: "Nanti / Tutup",
+    waNotifyReason: "Sebab: {reason}",
+    waNotifyApprovedMsg: "Salam {name},\n\nAkaun RT Connect anda di {krt} telah diluluskan. Anda kini boleh log masuk melalui pautan ini:\n{link}\n\nTerima kasih.\n{signature}",
+    waNotifyRejectedMsg: "Salam {name},\n\nMaaf, permohonan akaun RT Connect anda di {krt} tidak diluluskan.{reason}\n\nUntuk maklumat lanjut, sila hubungi AJK di {contact}. Terima kasih atas perhatian anda.\n\n{signature}",
     appTagline: "Komuniti Rukun Tetangga Digital",
     navHome: "Utama",
     navComplaints: "Aduan",
@@ -289,6 +297,14 @@ window.RT_I18N = {
     complaintLinesHint: "satu setiap baris: Nama | Nombor"
   },
   en: {
+    waNotifyButton: "Notify via WhatsApp",
+    waNotifyApprovedTitle: "Account approved",
+    waNotifyRejectedTitle: "Application rejected",
+    waNotifyHint: "WhatsApp will open with a prepared message. Review it and press Send to inform the resident.",
+    waNotifyLater: "Later / Close",
+    waNotifyReason: "Reason: {reason}",
+    waNotifyApprovedMsg: "Hello {name},\n\nYour RT Connect account for {krt} has been approved. You can now log in using this link:\n{link}\n\nThank you.\n{signature}",
+    waNotifyRejectedMsg: "Hello {name},\n\nUnfortunately, your RT Connect account application for {krt} was not approved.{reason}\n\nFor more information, please contact the committee at {contact}. Thank you for your understanding.\n\n{signature}",
     appTagline: "Digital Neighbourhood Committee",
     navHome: "Home",
     navComplaints: "Cases",
