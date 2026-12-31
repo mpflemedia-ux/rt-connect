@@ -177,7 +177,7 @@
 
   function pageHead(eyebrow, title, actionHtml, sub) {
     return '<div class="page-head"><div class="row"><div><div class="eyebrow">' + esc(eyebrow) + '</div><h2 class="page-title">' + title + '</h2>' +
-      (sub ? '<p class="page-sub">' + esc(sub) + '</p>' : "") + '</div>' + (actionHtml || "") + '</div></div>';
+      '</div>' + (actionHtml || "") + '</div>' + (sub ? '<p class="page-sub">' + esc(sub) + '</p>' : "") + '</div>';
   }
 
   function skeletonHtml() {
@@ -1837,7 +1837,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=15";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=16";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }

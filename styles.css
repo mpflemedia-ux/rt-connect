@@ -324,6 +324,7 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .sos-num { font-size: 1.02rem; padding: 8px 10px; }
 .sos-row .sr-txt strong { font-size: 0.98rem; }
 .page-head .row { flex-wrap: nowrap; align-items: flex-start; }
+.page-head .row > :first-child { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
 .page-head .btn { flex-shrink: 0; margin-top: 14px; }
 
 /* ===== Round 3: KRT Kg Sg Penchala branding + new modules ===== */
@@ -376,7 +377,23 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .note-box { display: flex; gap: 8px; align-items: flex-start; background: var(--navy-soft); color: var(--navy); border-radius: 12px; padding: 10px 12px; font-size: 0.9rem; margin-bottom: 12px; }
 .note-box.amber { background: var(--amber-soft); color: #7C4A03; }
 .note-box .ic { flex-shrink: 0; margin-top: 2px; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.main, .card, form, .two-col > * { min-width: 0; }
+.field input, .field select, .field textarea, .input-plain { max-width: 100%; min-width: 0; }
+.field input[type="date"], .field input[type="time"], .field input[type="datetime-local"] {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+}
+@media (max-width: 600px) {
+  .two-col:has(input[type="datetime-local"]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  #pollForm .two-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 360px) {
+  .two-col:has(input[type="date"]), .two-col:has(input[type="time"]) { grid-template-columns: minmax(0, 1fr); }
+}
 .srs-card.is-mine { border-color: #BFE3CB; box-shadow: 0 0 0 2px rgba(22,163,74,0.12); }
 .srs-date { width: 52px; flex-shrink: 0; text-align: center; background: var(--navy-soft); color: var(--navy); border-radius: 12px; padding: 6px 4px; margin-right: 12px; }
 .srs-date b { display: block; font-size: 1.3rem; line-height: 1.1; }
