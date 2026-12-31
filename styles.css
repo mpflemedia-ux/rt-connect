@@ -433,3 +433,24 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .member-notify-preview { margin: 12px 0 16px; padding: 12px; background: var(--green-soft); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.5; }
 .member-notify-actions { display: grid; gap: 8px; }
 .member-notify-resend { max-width: 100%; }
+
+/* AJK organisation directory */
+.ajk-org { margin: 0 0 12px; }
+.ajk-chair-list { display: grid; gap: 10px; }
+.ajk-org-grid { display: flex; flex-wrap: wrap; justify-content: center; margin: 0; }
+.ajk-org-grid .ajk-card { flex: 0 0 calc(50% - 5px); min-width: 0; }
+.ajk-org .ajk-card { padding: 16px 10px 14px; gap: 10px; overflow-wrap: anywhere; }
+.ajk-org .ajk-photo { width: 84px; height: 84px; flex-shrink: 0; border: 3px solid var(--navy-soft); object-position: center; background: var(--navy-soft); }
+.ajk-details { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.ajk-details strong { color: var(--navy); font-size: .95rem; line-height: 1.35; }
+.ajk-role { color: var(--muted); font-size: .8rem; line-height: 1.4; font-weight: 600; }
+.ajk-org .ajk-chair { flex-direction: row; flex-wrap: wrap; justify-content: center; text-align: left; background: linear-gradient(135deg, var(--navy), var(--navy-2)); color: #fff; border-color: var(--navy); padding: 18px 20px; gap: 16px; }
+.ajk-chair .ajk-details { align-items: flex-start; flex: 1 1 140px; gap: 6px; }
+.ajk-chair .ajk-details strong { color: #fff; font-size: 1.12rem; }
+.ajk-chair .ajk-role { color: #FFE58A; text-transform: uppercase; letter-spacing: .06em; }
+.ajk-org .ajk-chair .ajk-photo { width: 100px; height: 100px; border-color: rgba(255,255,255,.85); }
+.ajk-connector { width: 2px; height: 18px; background: var(--border-strong); margin: 0 auto; }
+.ajk-tier-title { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--muted); font-size: .74rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; text-align: center; }
+.ajk-tier-title::before, .ajk-tier-title::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
+.ajk-actions { justify-content: center; margin-top: auto; padding-top: 6px; }
+.ajk-chair .ajk-actions { flex-basis: 100%; margin: 0; padding: 0; }

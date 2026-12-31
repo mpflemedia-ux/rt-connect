@@ -1837,6 +1837,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=14";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2060,6 +2061,30 @@
   }
 
   /* ---------- Tentang KRT ---------- */
+  function renderAjkDirectory(list, comm) {
+    const tiers = [[], [], []];
+    const tierOf = (a) => {
+      const roles = String(a.jawatan || "").toLowerCase().split("/").map((r) => r.trim());
+      if (roles.some((r) => ["pengerusi", "yang di-pertua", "yang dipertua", "y.d.p", "ydp", "chairman"].includes(r))) return 0;
+      if (roles.some((r) => /^(timbalan|naib) pengerusi$/.test(r) || /setiausaha|penolong su|bendahari|secretary|treasurer/.test(r))) return 1;
+      return 2;
+    };
+    list.slice().sort((a, b) => (Number(a.sort_order ?? 100) - Number(b.sort_order ?? 100))).forEach((a) => tiers[tierOf(a)].push(a));
+    const labels = ["", L("Jawatankuasa Utama", "Main Committee"), L("AJK dan Unit", "Committee and Units")];
+    const card = (a, tier) => '<div class="card ajk-card' + (tier === 0 ? ' ajk-chair' : '') + '">' +
+      (a.photo_path ? '<img class="ajk-photo" src="' + esc(galleryUrl(a.photo_path)) + '" alt="' + esc(a.full_name) + '" loading="lazy" />' : '<span class="avatar lg">' + initials(a.full_name) + '</span>') +
+      '<div class="ajk-details"><strong>' + esc(a.full_name) + '</strong><span class="ajk-role">' + esc(a.jawatan) + '</span></div>' +
+      (comm ? '<div class="btn-row ajk-actions"><button type="button" class="btn btn-outline btn-sm" aria-label="' + esc(L("Edit ", "Edit ") + a.full_name) + '" data-ajk-edit="' + esc(a.id) + '">' + icon("edit", "ic-sm") + '</button><button type="button" class="btn btn-danger btn-sm" aria-label="' + esc(t("btnDelete") + " " + a.full_name) + '" data-ajk-del="' + esc(a.id) + '">' + icon("trash", "ic-sm") + '</button></div>' : "") +
+      '</div>';
+    return '<div class="ajk-org">' + tiers.map((items, tier) => {
+      if (!items.length) return "";
+      const previous = tiers.slice(0, tier).some((x) => x.length);
+      return (previous ? '<div class="ajk-connector" aria-hidden="true"></div>' : "") +
+        '<section class="ajk-tier">' + (labels[tier] ? '<h3 class="ajk-tier-title">' + esc(labels[tier]) + '</h3>' : "") +
+        '<div class="' + (tier === 0 ? 'ajk-chair-list' : 'ajk-grid ajk-org-grid') + '">' + items.map((a) => card(a, tier)).join("") + '</div></section>';
+    }).join("") + '</div>';
+  }
+
   function renderAbout() {
     const d = state.about || {};
     const k = d.krt || {};
@@ -2081,11 +2106,7 @@
         '<div class="field"><label for="adSort">' + esc(t("sortOrder")) + '</label><input id="adSort" type="number" value="' + esc(e.sort_order || 100) + '" /></div>' +
         '<div class="field"><label for="adPhoto">' + esc(t("photoOptional")) + '</label><input id="adPhoto" type="file" accept="image/jpeg,image/png,image/webp" /></div>' +
         '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="ajkCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "") +
-      (ajk.length ? '<div class="ajk-grid">' + ajk.map((a) => '<div class="card ajk-card">' +
-        (a.photo_path ? '<img class="ajk-photo" src="' + esc(galleryUrl(a.photo_path)) + '" alt="' + esc(a.full_name) + '" loading="lazy" />' : '<span class="avatar lg">' + initials(a.full_name) + '</span>') +
-        '<strong>' + esc(a.full_name) + '</strong><span class="muted small">' + esc(a.jawatan) + '</span>' +
-        (comm ? '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-outline btn-sm" data-ajk-edit="' + esc(a.id) + '">' + icon("edit", "ic-sm") + '</button><button type="button" class="btn btn-danger btn-sm" data-ajk-del="' + esc(a.id) + '">' + icon("trash", "ic-sm") + '</button></div>' : "") +
-        '</div>').join("") + '</div>' : emptyState("users", t("noAjkList"))) +
+      (ajk.length ? renderAjkDirectory(ajk, comm) : emptyState("users", t("noAjkList"))) +
       '<div class="section-head"><span class="eyebrow">' + esc(t("activityGallery")) + '</span></div>' +
       (comm ? '<div class="card"><form id="galForm"><div class="field"><label for="galPhoto">' + esc(t("uploadPhoto")) + '</label><input id="galPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></div>' +
         '<div class="field"><label for="galCaption">' + esc(t("caption")) + '</label><input id="galCaption" type="text" maxlength="300" /></div>' +
@@ -2118,7 +2139,7 @@
       if (!confirm(t("confirmDelete"))) return;
       try {
         const r = await rpc("rt_delete_ajk_entry", { p_id: b.dataset.ajkDel });
-        if (r && r.photo_path) { try { await sb.storage.from("rt-gallery").remove([r.photo_path]); } catch (e) {} }
+        if (r && r.photo_path && !String(r.photo_path).startsWith("assets/ajk/")) { try { await sb.storage.from("rt-gallery").remove([r.photo_path]); } catch (e) {} }
         showToast(t("savedOk"), "ok"); await reload();
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     }));
