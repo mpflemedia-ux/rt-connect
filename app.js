@@ -1321,7 +1321,7 @@
       '<button type="button" class="list-action" data-go="srs"><span class="la-ico">' + icon("shieldCheck") + '</span><span class="la-txt">' + esc(t("srsTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="garden"><span class="la-ico green">' + icon("leaf") + '</span><span class="la-txt">' + esc(t("gardenTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="about"><span class="la-ico"><img src="' + LOGO_SRC + '" alt="" class="la-logo" /></span><span class="la-txt">' + esc(t("aboutKrt")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
-      '<button type="button" class="list-action" data-go="polls"><span class="la-ico">' + icon("clipboard") + '</span><span class="la-txt">' + esc(L("Undian Komuniti", "Community Polls")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
+      '<button type="button" class="list-action" data-go="polls"><span class="la-ico">' + icon("clipboard") + '</span><span class="la-txt">' + esc(L("Tinjauan Pendapat", "Opinion Survey")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="bookings"><span class="la-ico green">' + icon("calendar") + '</span><span class="la-txt">' + esc(L("Tempahan Dewan / Balai", "Hall / Facility Booking")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '<button type="button" class="list-action" data-go="legal"><span class="la-ico amber">' + icon("scale") + '</span><span class="la-txt">' + esc(t("legalTitle")) + '</span>' + icon("chevronRight", "ic-sm") + '</button>' +
       '</div>' +
@@ -1837,7 +1837,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=14";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=15";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -1896,7 +1896,7 @@
       '<button type="button" class="quick-tile" data-go="srs"><span class="qi">' + icon("shieldCheck") + '</span><span>' + esc(t("srsTitle")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="garden"><span class="qi green">' + icon("leaf") + '</span><span>' + esc(t("gardenTitle")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="about"><span class="qi"><img src="' + LOGO_SRC + '" alt="" class="tile-logo" /></span><span>' + esc(t("aboutKrt")) + '</span></button>' +
-      '<button type="button" class="quick-tile" data-go="polls"><span class="qi">' + icon("clipboard") + '</span><span>' + esc(L("Undian", "Polls")) + '</span></button>' +
+      '<button type="button" class="quick-tile" data-go="polls"><span class="qi">' + icon("clipboard") + '</span><span>' + esc(L("Tinjauan Pendapat", "Opinion Survey")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="bookings"><span class="qi green">' + icon("calendar") + '</span><span>' + esc(L("Tempahan Dewan", "Hall Booking")) + '</span></button>' +
       '<button type="button" class="quick-tile" data-go="legal"><span class="qi amber">' + icon("scale") + '</span><span>' + esc(t("legalTitle")) + '</span></button>' +
       '</div>';
@@ -2280,25 +2280,25 @@
   }
 
 
-  /* ---------- Undian / Polls ---------- */
+  /* ---------- Tinjauan / Surveys ---------- */
   function renderPolls() {
     const d = state.polls || { polls: [] };
     const comm = isCommittee();
     const e = state.pollEdit || {};
     const optText = Array.isArray(e.options) ? e.options.join("\n") : "";
-    const form = comm && state.pollForm ? '<div class="card"><h3 class="card-title">' + esc(e.id ? L("Sunting Undian", "Edit Poll") : L("Cipta Undian Baru", "Create New Poll")) + '</h3><form id="pollForm"><input type="hidden" id="plId" value="' + esc(e.id || "") + '" />' +
-      '<div class="field"><label for="plQ">' + esc(L("Soalan Undian", "Poll Question")) + '</label><input id="plQ" type="text" required minlength="3" value="' + esc(e.question || "") + '" placeholder="' + esc(L("cth. Tarikh Gotong-Royong Perdana?", "e.g. Gotong-Royong date?")) + '" /></div>' +
+    const form = comm && state.pollForm ? '<div class="card"><h3 class="card-title">' + esc(e.id ? L("Sunting Tinjauan", "Edit Survey") : L("Cipta Tinjauan Baru", "Create New Survey")) + '</h3><form id="pollForm"><input type="hidden" id="plId" value="' + esc(e.id || "") + '" />' +
+      '<div class="field"><label for="plQ">' + esc(L("Soalan Tinjauan", "Survey Question")) + '</label><input id="plQ" type="text" required minlength="3" value="' + esc(e.question || "") + '" placeholder="' + esc(L("cth. Tarikh Gotong-Royong Perdana?", "e.g. Gotong-Royong date?")) + '" /></div>' +
       '<div class="field"><label for="plOpts">' + esc(L("Pilihan Jawapan (satu pilihan setiap baris, min 2)", "Options (one per line, min 2)")) + '</label><textarea id="plOpts" rows="4" required placeholder="Ahad 8 pagi&#10;Sabtu 8 pagi&#10;Ahad 5 petang">' + esc(optText) + '</textarea></div>' +
       '<div class="two-col"><div class="field"><label for="plOpen">' + esc(L("Tarikh Buka", "Opens At")) + '</label><input id="plOpen" type="datetime-local" value="' + esc(toLocalInput(e.opens_at)) + '" /></div>' +
       '<div class="field"><label for="plClose">' + esc(L("Tarikh Tutup (pilihan)", "Closes At (optional)")) + '</label><input id="plClose" type="datetime-local" value="' + esc(toLocalInput(e.closes_at)) + '" /></div></div>' +
       '<div class="two-col"><div class="field"><label for="plVis">' + esc(L("Papar Keputusan", "Results Visibility")) + '</label><select id="plVis">' +
         '<option value="always" ' + ((e.show_results || "always") === "always" ? "selected" : "") + '>' + esc(L("Sentiasa papar", "Always visible")) + '</option>' +
-        '<option value="after_vote" ' + (e.show_results === "after_vote" ? "selected" : "") + '>' + esc(L("Selepas mengundi", "After voting")) + '</option>' +
+        '<option value="after_vote" ' + (e.show_results === "after_vote" ? "selected" : "") + '>' + esc(L("Selepas menjawab", "After responding")) + '</option>' +
         '<option value="after_close" ' + (e.show_results === "after_close" ? "selected" : "") + '>' + esc(L("Selepas ditutup", "After closing")) + '</option>' +
         '<option value="committee_only" ' + (e.show_results === "committee_only" ? "selected" : "") + '>' + esc(L("AJK sahaja", "Committee only")) + '</option>' +
       '</select></div>' +
       (e.id ? '<div class="field"><label for="plSt">' + esc(t("lblStatus")) + '</label><select id="plSt"><option value="open" ' + (e.status !== "closed" ? "selected" : "") + '>' + esc(L("Dibuka", "Open")) + '</option><option value="closed" ' + (e.status === "closed" ? "selected" : "") + '>' + esc(L("Ditutup", "Closed")) + '</option></select></div>' : '<div></div>') + '</div>' +
-      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(t("btnSave")) + '</button><button type="button" class="btn btn-outline" id="pollCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
+      '<div class="btn-row"><button type="submit" class="btn btn-primary">' + icon("save", "ic-sm") + esc(e.id ? t("btnSave") : L("Buat Tinjauan", "Create Survey")) + '</button><button type="button" class="btn btn-outline" id="pollCancelForm">' + esc(t("btnCancel")) + '</button></div></form></div>' : "";
 
     const card = (p) => {
       const opts = Array.isArray(p.options) ? p.options : [];
@@ -2318,18 +2318,27 @@
       }).join("");
       return '<div class="card poll-card"><div class="row" style="align-items:flex-start"><strong style="font-size:1.05rem;flex:1">' + esc(p.question) + '</strong>' +
         '<span class="badge ' + (p.is_active ? "badge-ok" : "badge-neutral") + '">' + esc(p.is_active ? L("Dibuka", "Open") : L("Ditutup", "Closed")) + '</span></div>' +
-        '<div class="muted small" style="margin:4px 0 10px">' + tot + ' ' + esc(L("undi", "votes")) + (p.closes_at ? ' • ' + esc(L("Tutup", "Closes")) + ' ' + esc(fmtDate(p.closes_at)) : '') + '</div>' +
+        '<div class="muted small" style="margin:4px 0 10px">' + tot + ' ' + esc(L("jawapan", tot === 1 ? "response" : "responses")) + (p.closes_at ? ' • ' + esc(L("Tutup", "Closes")) + ' ' + esc(fmtDate(p.closes_at)) : '') + '</div>' +
+        (canVote ? '<div class="muted small" style="margin-bottom:8px">' + esc(L("Jawab dengan memilih satu pilihan:", "Respond by selecting one option:")) + '</div>' : '') +
         rows +
-        (p.my_vote !== null && !counts ? '<div class="muted small" style="margin-top:6px">' + esc(L("Undi anda direkodkan. Keputusan disembunyikan mengikut tetapan AJK.", "Your vote is recorded. Results are hidden per committee setting.")) + '</div>' : '') +
+        (p.my_vote !== null && !counts ? '<div class="muted small" style="margin-top:6px">' + esc(L("Jawapan anda direkodkan. Keputusan disembunyikan mengikut tetapan AJK.", "Your response is recorded. Results are hidden per committee setting.")) + '</div>' : '') +
         (comm ? '<div class="btn-row"><button type="button" class="btn btn-outline btn-sm" data-pl-csv="' + esc(p.id) + '">' + icon("download", "ic-sm") + 'CSV</button>' +
           '<button type="button" class="btn btn-outline btn-sm" data-pl-edit="' + esc(p.id) + '">' + icon("edit", "ic-sm") + esc(t("btnEdit")) + '</button>' +
           '<button type="button" class="btn btn-danger btn-sm" data-pl-del="' + esc(p.id) + '">' + icon("trash", "ic-sm") + esc(t("btnDelete")) + '</button></div>' : '') + '</div>';
     };
 
     return backBtn("home") +
-      pageHead(t("communitySection"), esc(L("Undian Komuniti", "Community Polls")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="pollNewBtn">' + icon("plus", "ic-sm") + esc(L("Undian Baru", "New Poll")) + '</button>' : "", L("Suara penduduk — setiap ahli berdaftar boleh mengundi sekali.", "Resident voice — each approved member votes once.")) +
+      pageHead(t("communitySection"), esc(L("Tinjauan Pendapat", "Opinion Survey")), comm ? '<button type="button" class="btn btn-primary btn-sm" id="pollNewBtn">' + icon("plus", "ic-sm") + esc(L("Buat Tinjauan", "New Survey")) + '</button>' : "", L("Kongsi pendapat anda — setiap penduduk berdaftar boleh menjawab sekali.", "Share your opinion — each registered resident can respond once.")) +
       form +
-      ((d.polls || []).length ? d.polls.map(card).join("") : emptyState("clipboard", L("Belum ada undian buat masa ini.", "No polls yet.")));
+      ((d.polls || []).length ? d.polls.map(card).join("") : emptyState("clipboard", L("Belum ada tinjauan buat masa ini.", "No surveys yet.")));
+  }
+
+  function surveyError(err) {
+    const msg = err && err.message ? err.message : "";
+    if (msg === "Poll not found") return L("Tinjauan tidak ditemui.", "Survey not found.");
+    if (msg === "Poll is closed") return L("Tinjauan ini telah ditutup atau belum dibuka.", "This survey is closed or not yet open.");
+    if (msg === "Anda sudah mengundi untuk undian ini." || msg === "Anda sudah menjawab tinjauan ini.") return L("Anda sudah menjawab tinjauan ini.", "You have already responded to this survey.");
+    return msg;
   }
 
   function bindPollsEvents() {
@@ -2358,20 +2367,20 @@
           p_status: document.getElementById("plSt")?.value || "open"
         });
         state.pollForm = false; state.pollEdit = null; showToast(t("savedOk"), "ok"); await reload();
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+      } catch (err) { showToast(t("errGeneric") + surveyError(err), "error"); }
     });
     document.querySelectorAll("[data-vote-poll]").forEach((b) => b.addEventListener("click", async () => {
       b.disabled = true;
       try {
         await rpc("rt_vote_poll", { p_poll_id: b.dataset.votePoll, p_option_index: Number(b.dataset.voteIdx) });
-        showToast(L("Undi anda telah direkodkan!", "Your vote has been recorded!"), "ok");
+        showToast(L("Jawapan anda telah direkodkan!", "Your response has been recorded!"), "ok");
         await reload();
-      } catch (err) { showToast(t("errGeneric") + err.message, "error"); b.disabled = false; }
+      } catch (err) { showToast(t("errGeneric") + surveyError(err), "error"); b.disabled = false; }
     }));
     document.querySelectorAll("[data-pl-del]").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm(t("confirmDelete"))) return;
       try { await rpc("rt_delete_poll", { p_id: b.dataset.plDel }); showToast(t("savedOk"), "ok"); await reload(); }
-      catch (err) { showToast(t("errGeneric") + err.message, "error"); }
+      catch (err) { showToast(t("errGeneric") + surveyError(err), "error"); }
     }));
     document.querySelectorAll("[data-pl-csv]").forEach((b) => b.addEventListener("click", () => {
       const p = (state.polls.polls || []).find((x) => x.id === b.dataset.plCsv);
@@ -2381,7 +2390,7 @@
         const c = (p.counts && p.counts[i]) || 0;
         return [p.question, opt, c, tot > 0 ? Math.round((c / tot) * 100) + "%" : "0%"];
       });
-      downloadCsv("undian-" + todayStr() + ".csv", ["Soalan", "Pilihan", "Undi", "Peratus"], rows);
+      downloadCsv("tinjauan-" + todayStr() + ".csv", ["Soalan", "Pilihan", "Jawapan", "Peratus"], rows);
     }));
   }
 
@@ -2851,7 +2860,7 @@
         else if (hash === "sos") state.tab = "sos";
         else if (["bisnes", "biz"].includes(hash)) state.tab = "biz";
         else if (["profil", "profile"].includes(hash)) state.tab = "profile";
-        else if (["undian", "polls"].includes(hash)) state.tab = "polls";
+        else if (["tinjauan", "polls", "undian"].includes(hash)) state.tab = "polls";
         else if (["tempahan", "bookings"].includes(hash)) state.tab = "bookings";
         else if (["kebajikan", "welfare"].includes(hash) && isCommittee()) state.tab = "welfare";
         else if (["ajk", "poster"].includes(hash) && isCommittee()) state.tab = hash;
