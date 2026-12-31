@@ -2057,7 +2057,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=19";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=20";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2312,7 +2312,7 @@
     if (!hasChairProfile()) return renderAbout();
     return backBtn("about") + '<article class="chair-profile">' +
       '<section class="chair-hero"><div class="chair-eyebrow">' + esc(t("cpIntro")) + '</div>' +
-      '<img class="chair-hero-photo" src="' + esc(chairPhoto()) + '" alt="' + esc(CHAIR_NAME) + '" />' +
+      '<img class="chair-hero-photo" src="./assets/ajk/mohd-jeffry-full.webp?v=20" alt="' + esc(CHAIR_NAME) + '" />' +
       '<h2>' + esc(CHAIR_NAME) + '</h2><p class="chair-hero-title">' + esc(t("cpTitle")) + '</p>' +
       '<p class="chair-tagline">“' + esc(t("cpTagline")) + '”</p></section>' +
       '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpExperience")) + '</h3>' +
