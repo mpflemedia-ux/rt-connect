@@ -296,7 +296,7 @@
       } else if (tab === "srs") {
         state.srs = await rpc("rt_list_srs_shifts", { p_krt_id: krtId });
         if (isCommittee()) { try { state.members = await rpc("rt_list_members", { p_krt_id: krtId }); } catch (e) { state.members = []; } }
-      } else if (tab === "about") {
+      } else if (tab === "about" || tab === "pengerusi") {
         state.about = await rpc("rt_get_about", { p_krt_id: krtId });
       } else if (tab === "garden") {
         state.garden = await rpc("rt_list_garden", { p_krt_id: krtId });
@@ -720,6 +720,10 @@
     else if (state.tab === "ajk" && isCommittee()) { main.innerHTML = renderAjk(); bindAjkEvents(); }
     else if (state.tab === "srs") { main.innerHTML = renderSrs(); bindSrsEvents(); bindGoEvents(); }
     else if (state.tab === "about") { main.innerHTML = renderAbout(); bindAboutEvents(); bindGoEvents(); }
+    else if (state.tab === "pengerusi") {
+      if (hasChairProfile()) { main.innerHTML = renderChairProfile(); bindGoEvents(); }
+      else { state.tab = "about"; main.innerHTML = renderAbout(); bindAboutEvents(); bindGoEvents(); }
+    }
     else if (state.tab === "garden") { main.innerHTML = renderGarden(); bindGardenEvents(); bindGoEvents(); }
     else if (state.tab === "legal") { main.innerHTML = renderLegal(); bindLegalEvents(); bindGoEvents(); }
     else if (state.tab === "polls") { main.innerHTML = renderPolls(); bindPollsEvents(); bindGoEvents(); }
@@ -2053,7 +2057,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=18";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=19";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2276,6 +2280,65 @@
     });
   }
 
+  /* ---------- Profil Pengerusi KRT Kg Sungai Penchala ---------- */
+  const CHAIR_KRT = "5022cc75-bb39-4351-86e1-7c805f71ec3a";
+  const CHAIR_ENTRY = "22fdfcd4-4478-471c-b217-a21137e2ad66";
+  const CHAIR_NAME = "Mohd Jeffry Bin Fauzi";
+  function hasChairProfile() {
+    return !!(state.activeMembership && state.activeMembership.status === "approved" && state.activeMembership.krt_id === CHAIR_KRT);
+  }
+  function isChairEntry(a) {
+    return hasChairProfile() && !!a && (a.id === CHAIR_ENTRY ||
+      ["mohd jeffry fauzi", "mohd jeffry bin fauzi"].includes(String(a.full_name || "").trim().toLowerCase()));
+  }
+  function chairPhoto() {
+    const a = ((state.about && state.about.ajk) || []).find(isChairEntry);
+    return galleryUrl((a && a.photo_path) || "assets/ajk/mohd-jeffry.webp");
+  }
+  function chairText(key, tag) {
+    const el = tag || "span";
+    return "<" + el + ">" + esc(t(key)) + "</" + el + ">";
+  }
+  function renderChairCard() {
+    if (!hasChairProfile()) return "";
+    return '<section class="chair-card" aria-label="' + esc(t("cpEyebrow")) + '">' +
+      '<div class="chair-eyebrow">' + esc(t("cpEyebrow")) + '</div>' +
+      '<div class="chair-summary"><img class="chair-summary-photo" src="' + esc(chairPhoto()) + '" alt="' + esc(CHAIR_NAME) + '" />' +
+      '<div class="chair-summary-text"><h2>' + esc(CHAIR_NAME) + '</h2><p>' + esc(t("cpTitle")) + '</p></div></div>' +
+      '<p class="chair-tagline">“' + esc(t("cpTagline")) + '”</p>' +
+      '<button type="button" class="btn chair-view btn-full" data-chair-open>' + esc(t("cpView")) + '</button></section>';
+  }
+  function renderChairProfile() {
+    if (!hasChairProfile()) return renderAbout();
+    return backBtn("about") + '<article class="chair-profile">' +
+      '<section class="chair-hero"><div class="chair-eyebrow">' + esc(t("cpIntro")) + '</div>' +
+      '<img class="chair-hero-photo" src="' + esc(chairPhoto()) + '" alt="' + esc(CHAIR_NAME) + '" />' +
+      '<h2>' + esc(CHAIR_NAME) + '</h2><p class="chair-hero-title">' + esc(t("cpTitle")) + '</p>' +
+      '<p class="chair-tagline">“' + esc(t("cpTagline")) + '”</p></section>' +
+      '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpExperience")) + '</h3>' +
+      '<dl class="chair-facts"><div><dt>' + esc(t("cpProfession")) + '</dt><dd>' + esc(t("cpProfessionValue")) + '</dd></div>' +
+      '<div><dt>' + esc(t("cpEducation")) + '</dt><dd>' + esc(t("cpEducationValue")) + '</dd></div></dl>' +
+      '<p>' + esc(t("cpExperienceText")) + '</p></section>' +
+      '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpCommunity")) + '</h3><ol class="chair-roles">' +
+      [1,2,3,4,5].map((n) => '<li><span class="chair-num" aria-hidden="true">' + n + '</span><div><strong>' + esc(t("cpRole" + n)) + '</strong><p>' + esc(t("cpDesc" + n)) + '</p></div></li>').join("") +
+      '</ol></section>' +
+      '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpSkills")) + '</h3><ul class="chair-skills">' +
+      [1,2,3,4,5,6,7,8].map((n) => '<li>' + esc(t("cpSkill" + n)) + '</li>').join("") + '</ul></section>' +
+      '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpValues")) + '</h3>' +
+      '<p>' + esc(t("cpValue1")) + '</p><p>' + esc(t("cpValue2")) + '</p>' +
+      '<p class="chair-goal">' + esc(t("cpGoal")) + '</p></section></article>';
+  }
+  function bindChairEvents() {
+    const open = () => switchTab("pengerusi");
+    document.querySelectorAll("[data-chair-open]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation(); open();
+    }));
+    document.querySelectorAll("[data-chair-entry]").forEach((el) => el.addEventListener("click", (e) => {
+      if (e.target.closest(".ajk-actions")) return;
+      open();
+    }));
+  }
+
   /* ---------- Tentang KRT ---------- */
   function renderAjkDirectory(list, comm) {
     const tiers = [[], [], []];
@@ -2287,9 +2350,9 @@
     };
     list.slice().sort((a, b) => (Number(a.sort_order ?? 100) - Number(b.sort_order ?? 100))).forEach((a) => tiers[tierOf(a)].push(a));
     const labels = ["", L("Jawatankuasa Utama", "Main Committee"), L("AJK dan Unit", "Committee and Units")];
-    const card = (a, tier) => '<div class="card ajk-card' + (tier === 0 ? ' ajk-chair' : '') + '">' +
+    const card = (a, tier) => '<div class="card ajk-card' + (tier === 0 ? ' ajk-chair' : '') + '"' + (isChairEntry(a) ? ' data-chair-entry' : '') + '>' +
       (a.photo_path ? '<img class="ajk-photo" src="' + esc(galleryUrl(a.photo_path)) + '" alt="' + esc(a.full_name) + '" loading="lazy" />' : '<span class="avatar lg">' + initials(a.full_name) + '</span>') +
-      '<div class="ajk-details"><strong>' + esc(a.full_name) + '</strong><span class="ajk-role">' + esc(a.jawatan) + '</span></div>' +
+      '<div class="ajk-details"><strong>' + esc(a.full_name) + '</strong><span class="ajk-role">' + esc(a.jawatan) + '</span>' + (isChairEntry(a) ? '<button type="button" class="chair-entry-link" data-chair-open aria-label="' + esc(t("cpView") + " " + a.full_name) + '">' + esc(t("cpView")) + '</button>' : '') + '</div>' +
       (comm ? '<div class="btn-row ajk-actions"><button type="button" class="btn btn-outline btn-sm" aria-label="' + esc(L("Edit ", "Edit ") + a.full_name) + '" data-ajk-edit="' + esc(a.id) + '">' + icon("edit", "ic-sm") + '</button><button type="button" class="btn btn-danger btn-sm" aria-label="' + esc(t("btnDelete") + " " + a.full_name) + '" data-ajk-del="' + esc(a.id) + '">' + icon("trash", "ic-sm") + '</button></div>' : "") +
       '</div>';
     return '<div class="ajk-org">' + tiers.map((items, tier) => {
@@ -2308,7 +2371,7 @@
     const ajk = d.ajk || [];
     const gal = d.gallery || [];
     const e = state.ajkEdit || {};
-    return backBtn("home") +
+    return backBtn("home") + renderChairCard() +
       '<div class="about-hero"><img src="' + LOCKUP_SRC + '" alt="Logo ' + esc(k.name || "") + '" class="about-logo" />' +
       '<h2>' + esc(k.name || "") + '</h2>' +
       (k.address ? '<p class="muted small">' + icon("pin", "ic-sm") + ' ' + esc(k.address) + '</p>' : "") +
@@ -2334,6 +2397,7 @@
   }
 
   function bindAboutEvents() {
+    bindChairEvents();
     const reload = async () => { await loadTabData("about"); render(); };
     const krtId = state.activeMembership.krt_id;
     document.getElementById("ajkAddBtn")?.addEventListener("click", () => { state.ajkForm = true; state.ajkEdit = null; render(); });
@@ -3081,6 +3145,7 @@
         else if (["kebajikan", "welfare"].includes(hash) && isCommittee()) state.tab = "welfare";
         else if (["ajk", "poster"].includes(hash) && isCommittee()) state.tab = hash;
         else if (["ajk-members", "penduduk"].includes(hash) && isCommittee()) { state.tab = "ajk"; state.ajkSub = "members"; }
+        else if (["pengerusi"].includes(hash)) state.tab = "pengerusi";
         else if (["srs", "tentang", "about", "kebun", "garden", "undang", "legal"].includes(hash)) state.tab = { srs: "srs", tentang: "about", about: "about", kebun: "garden", garden: "garden", undang: "legal", legal: "legal" }[hash];
         await loadTabData(state.tab);
       }
