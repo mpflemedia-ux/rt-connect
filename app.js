@@ -329,6 +329,50 @@
 
   function L(ms, en) { return state.lang === "en" ? en : ms; }
 
+  function newPasswordError(password) {
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return L("Kata laluan mesti sekurang-kurangnya 8 aksara dan mengandungi huruf dan nombor.", "Password must be at least 8 characters and contain letters and numbers.");
+    }
+    if (password.length > 128) {
+      return L("Kata laluan tidak boleh melebihi 128 aksara.", "Password cannot exceed 128 characters.");
+    }
+    return "";
+  }
+
+  function weakPasswordMessage(err) {
+    if (!err) return "";
+    const msg = String(err.message || err.error || "");
+    const code = String(err.code || err.error_code || "");
+    if (code === "weak_password_pwned" || (err.name === "AuthWeakPasswordError" && Array.isArray(err.reasons) && err.reasons.includes("pwned")) ||
+        /known to be weak|easy to guess|pwned|leaked password/i.test(msg)) {
+      return L("Kata laluan ini terlalu mudah diteka atau pernah bocor. Sila pilih kata laluan lain.", "This password is too easy to guess or has appeared in a data leak. Please choose another password.");
+    }
+    if (code === "weak_password" || err.name === "AuthWeakPasswordError" ||
+        /weak.?password|password should be|password should contain|password is too (short|weak)/i.test(msg)) {
+      return L("Kata laluan mesti sekurang-kurangnya 8 aksara dan mengandungi huruf dan nombor.", "Password must be at least 8 characters and contain letters and numbers.");
+    }
+    return "";
+  }
+
+  // Show the same localized password message even when native form validation stops submission.
+  let passwordInvalidShown = false;
+  document.addEventListener("invalid", (e) => {
+    const el = e.target;
+    if (!el || !["sPass", "rPass", "rPass2"].includes(el.id) || !el.validity || !el.validity.tooShort) return;
+    e.preventDefault();
+    if (passwordInvalidShown) return;
+    passwordInvalidShown = true;
+    setTimeout(() => { passwordInvalidShown = false; }, 0);
+    const first = document.getElementById(el.id === "sPass" ? "sPass" : "rPass");
+    let text = newPasswordError(first ? first.value : el.value);
+    if (!text) text = L("Kata laluan tidak sama.", "Passwords do not match.");
+    const msg = el.id !== "sPass" ? document.getElementById("recoveryMsg") : null;
+    if (msg) msg.textContent = text;
+    else showToast(text, "error");
+    el.focus();
+  }, true);
+
+
   function appBaseUrl() {
     if (location.hostname.endsWith("github.io")) return "https://mpflemedia-ux.github.io/rt-connect/";
     return location.origin + location.pathname.replace(/index\.html$/, "");
@@ -356,9 +400,9 @@
         '<button type="button" class="btn btn-primary btn-full" id="recoveryAgain">' + esc(L("Minta pautan baharu", "Request a new link")) + '</button></div>';
     }
     return '<div class="card auth-card"><h2 class="card-title">' + esc(L("Tetapkan Kata Laluan Baru", "Set New Password")) + '</h2>' +
-      '<p class="muted small">' + esc(L("Masukkan kata laluan baru (sekurang-kurangnya 8 aksara).", "Enter a new password (at least 8 characters).")) + '</p>' +
+      '<p class="muted small">' + esc(L("Masukkan kata laluan baru (minimum 8 aksara, ada huruf & nombor).", "Enter a new password (minimum 8 characters, with letters & numbers).")) + '</p>' +
       '<form id="recoveryForm">' +
-      '<div class="field"><label for="rPass">' + esc(L("Kata laluan baru", "New password")) + '</label><input id="rPass" type="password" required minlength="8" autocomplete="new-password" /></div>' +
+      '<div class="field"><label for="rPass">' + esc(L("Kata laluan baru", "New password")) + ' <span class="hint">(' + esc(t("passwordHint")) + ')</span></label><input id="rPass" type="password" required minlength="8" autocomplete="new-password" /></div>' +
       '<div class="field"><label for="rPass2">' + esc(L("Sahkan kata laluan baru", "Confirm new password")) + '</label><input id="rPass2" type="password" required minlength="8" autocomplete="new-password" /></div>' +
       '<p id="recoveryMsg" class="small" role="alert" style="color:var(--red-dark);margin:0 0 10px"></p>' +
       '<button type="submit" class="btn btn-cta btn-full">' + esc(L("Simpan Kata Laluan", "Save Password")) + '</button></form></div>';
@@ -377,7 +421,8 @@
       const p1 = document.getElementById("rPass").value;
       const p2 = document.getElementById("rPass2").value;
       const msg = document.getElementById("recoveryMsg");
-      if (p1.length < 8) { msg.textContent = L("Kata laluan mestilah sekurang-kurangnya 8 aksara.", "Password must be at least 8 characters."); return; }
+      const pErr = newPasswordError(p1);
+      if (pErr) { msg.textContent = pErr; return; }
       if (p1 !== p2) { msg.textContent = L("Kata laluan tidak sama.", "Passwords do not match."); return; }
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true; msg.textContent = "";
@@ -395,7 +440,7 @@
           await bootSession();
         }, 1200);
       } catch (err) {
-        msg.textContent = t("errGeneric") + (err.message || String(err));
+        msg.textContent = weakPasswordMessage(err) || (t("errGeneric") + (err.message || String(err)));
         btn.disabled = false;
       }
     });
@@ -773,7 +818,7 @@
         '<div class="field"><label for="sUnit">' + esc(t("unitAddress")) + '</label><input id="sUnit" type="text" required placeholder="No. 12, Jalan Harmoni 2" /></div>' +
         '<div class="field"><label for="sPhone">' + esc(t("phone")) + '</label><input id="sPhone" type="tel" required autocomplete="tel" placeholder="012-3456789" /></div>' +
         (!isPhone ? '<div class="field"><label for="sEmail">' + esc(t("email")) + '</label><input id="sEmail" type="email" required autocomplete="email" /></div>' : '') +
-        '<div class="field"><label for="sPass">' + esc(t("password")) + ' <span class="hint">(' + esc(t("passwordHint")) + ')</span></label><input id="sPass" type="password" required minlength="6" autocomplete="new-password" /></div>' +
+        '<div class="field"><label for="sPass">' + esc(t("password")) + ' <span class="hint">(' + esc(t("passwordHint")) + ')</span></label><input id="sPass" type="password" required minlength="8" autocomplete="new-password" /></div>' +
         '<div class="checkbox-row"><input id="sPdpa" type="checkbox" required /><label for="sPdpa">' + esc(t("pdpaLabel")) + '</label></div>' +
         '<details class="pdpa"><summary>' + esc(t("pdpaTitle")) + '</summary><p class="muted small" style="margin-top:6px">' + esc(t("pdpaBody")) + '</p></details>' +
         '<button type="submit" class="btn btn-cta btn-full">' + esc(t("btnSignup")) + '</button></form>'
@@ -842,6 +887,12 @@
       const password = document.getElementById("sPass").value;
       const pdpa = document.getElementById("sPdpa").checked;
       const btn = e.target.querySelector("button[type=submit]");
+      const passwordErr = newPasswordError(password);
+      if (passwordErr) {
+        showToast(passwordErr, "error");
+        document.getElementById("sPass").focus();
+        return;
+      }
       btn.disabled = true;
       try {
         if (state.authMethod !== "email") {
@@ -858,6 +909,13 @@
           });
           const resData = await resp.json().catch(() => ({}));
           if (!resp.ok) {
+            const weakMsg = weakPasswordMessage(resData);
+            if (weakMsg) {
+              showToast(weakMsg, "error");
+              btn.disabled = false;
+              document.getElementById("sPass")?.focus();
+              return;
+            }
             const signupErr = new Error(resData.error || L("Pendaftaran gagal.", "Registration failed."));
             signupErr.serverFailure = resp.status >= 500 || !resData.error || resData.error === "Pendaftaran gagal. Sila cuba lagi.";
             throw signupErr;
@@ -888,6 +946,12 @@
           window.scrollTo({ top: 0, behavior: "instant" });
         }
       } catch (err) {
+        const weakMsg = weakPasswordMessage(err);
+        if (weakMsg) {
+          showToast(weakMsg, "error");
+          btn.disabled = false;
+          return;
+        }
         const msg = String((err && err.message) || "");
         const serverFailure = (err && (err.serverFailure || Number(err.status) >= 500 || ["25006", "53100", "57P03"].includes(err.code))) ||
           /read.only|database error|disk full|no space left|internal server error|service unavailable|failed to fetch|networkerror|load failed|Ralat pelayan/i.test(msg);
@@ -1911,7 +1975,11 @@
           body: JSON.stringify({ member_id: btn.dataset.mReset })
         });
         const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data.ok) throw new Error(data.error || L("Gagal set semula.", "Reset failed."));
+        if (!resp.ok || !data.ok) {
+          const resetWeak = weakPasswordMessage(data);
+          if (resetWeak) { showToast(resetWeak, "error"); btn.disabled = false; return; }
+          throw new Error(data.error || L("Gagal set semula.", "Reset failed."));
+        }
         state.resetResult = { id: btn.dataset.mReset, pw: data.temp_password };
         showToast(L("Kata laluan sementara dijana.", "Temporary password generated."), "ok");
         render();
@@ -2057,7 +2125,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=21";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=22";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2312,7 +2380,7 @@
     if (!hasChairProfile()) return renderAbout();
     return backBtn("about") + '<article class="chair-profile">' +
       '<section class="chair-hero"><div class="chair-eyebrow">' + esc(t("cpIntro")) + '</div>' +
-      '<img class="chair-hero-photo" src="./assets/ajk/mohd-jeffry-full.webp?v=21" alt="' + esc(CHAIR_NAME) + '" />' +
+      '<img class="chair-hero-photo" src="./assets/ajk/mohd-jeffry-full.webp?v=22" alt="' + esc(CHAIR_NAME) + '" />' +
       '<h2>' + esc(CHAIR_NAME) + '</h2><p class="chair-hero-title">' + esc(t("cpTitle")) + '</p>' +
       '<p class="chair-tagline">“' + esc(t("cpTagline")) + '”</p></section>' +
       '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpExperience")) + '</h3>' +

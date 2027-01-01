@@ -24,6 +24,34 @@ function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: CORS });
 }
 
+const WEAK_PASSWORD_MSG = "Kata laluan mesti sekurang-kurangnya 8 aksara dan mengandungi huruf dan nombor.";
+
+function newPasswordError(password: string): Response | null {
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return jsonRes({ code: "weak_password", error: WEAK_PASSWORD_MSG }, 400);
+  }
+  if (password.length > 128) {
+    return jsonRes({ code: "password_too_long", error: "Kata laluan tidak boleh melebihi 128 aksara." }, 400);
+  }
+  return null;
+}
+
+function isWeakPasswordError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; error_code?: string; name?: string; message?: string; msg?: string };
+  return e.code === "weak_password" || e.error_code === "weak_password" || e.name === "AuthWeakPasswordError" ||
+    /weak.?password|password should be|password should contain|password is too (short|weak)/i.test(String(e.message || e.msg || ""));
+}
+
+function weakPasswordResponse(err: unknown): Response | null {
+  if (!isWeakPasswordError(err)) return null;
+  const e = err as { message?: string; msg?: string; reasons?: string[] };
+  if (e.reasons?.includes("pwned") || /known to be weak|easy to guess|pwned|leaked password/i.test(String(e.message || e.msg || ""))) {
+    return jsonRes({ code: "weak_password_pwned", error: "Kata laluan ini terlalu mudah diteka atau pernah bocor. Sila pilih kata laluan lain." }, 400);
+  }
+  return jsonRes({ code: "weak_password", error: WEAK_PASSWORD_MSG }, 400);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return jsonRes({ error: "Method not allowed" }, 405);
@@ -49,9 +77,8 @@ Deno.serve(async (req: Request) => {
     if (!digits) {
       return jsonRes({ error: "No. telefon Malaysia tidak sah (cth. 012-3456789 atau +60123456789)." }, 400);
     }
-    if (password.length < 6 || password.length > 128) {
-      return jsonRes({ error: "Kata laluan mestilah sekurang-kurangnya 6 aksara." }, 400);
-    }
+    const passwordErr = newPasswordError(password);
+    if (passwordErr) return passwordErr;
     if (!pdpa) {
       return jsonRes({ error: "Persetujuan PDPA diperlukan." }, 400);
     }
@@ -97,6 +124,8 @@ Deno.serve(async (req: Request) => {
       }
     });
     if (createErr || !created?.user) {
+      const weak = weakPasswordResponse(createErr);
+      if (weak) return weak;
       const msg = String(createErr?.message || "");
       if (/already|exists|registered|duplicate/i.test(msg)) {
         return jsonRes({ error: "Nombor telefon ini sudah didaftarkan. Sila log masuk atau hubungi AJK KRT." }, 409);
@@ -118,6 +147,8 @@ Deno.serve(async (req: Request) => {
 
     return jsonRes({ ok: true, email: synthEmail, phone: displayPhone, status: "pending" }, 201);
   } catch (err) {
+    const weak = weakPasswordResponse(err);
+    if (weak) return weak;
     console.error("rt-phone-signup error:", err);
     return jsonRes({ error: "Ralat pelayan. Sila cuba lagi." }, 500);
   }

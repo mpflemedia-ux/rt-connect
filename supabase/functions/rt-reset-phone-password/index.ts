@@ -12,13 +12,43 @@ function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: CORS });
 }
 
+const WEAK_PASSWORD_MSG = "Kata laluan mesti sekurang-kurangnya 8 aksara dan mengandungi huruf dan nombor.";
+
+function newPasswordError(password: string): Response | null {
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return jsonRes({ code: "weak_password", error: WEAK_PASSWORD_MSG }, 400);
+  }
+  if (password.length > 128) {
+    return jsonRes({ code: "password_too_long", error: "Kata laluan tidak boleh melebihi 128 aksara." }, 400);
+  }
+  return null;
+}
+
+function isWeakPasswordError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; error_code?: string; name?: string; message?: string; msg?: string };
+  return e.code === "weak_password" || e.error_code === "weak_password" || e.name === "AuthWeakPasswordError" ||
+    /weak.?password|password should be|password should contain|password is too (short|weak)/i.test(String(e.message || e.msg || ""));
+}
+
+function weakPasswordResponse(err: unknown): Response | null {
+  if (!isWeakPasswordError(err)) return null;
+  const e = err as { message?: string; msg?: string; reasons?: string[] };
+  if (e.reasons?.includes("pwned") || /known to be weak|easy to guess|pwned|leaked password/i.test(String(e.message || e.msg || ""))) {
+    return jsonRes({ code: "weak_password_pwned", error: "Kata laluan ini terlalu mudah diteka atau pernah bocor. Sila pilih kata laluan lain." }, 400);
+  }
+  return jsonRes({ code: "weak_password", error: WEAK_PASSWORD_MSG }, 400);
+}
+
 function genTempPassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  let out = "RT-";
-  for (let i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
-  return out;
+  while (true) {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    let out = "RT-";
+    for (let i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
+    if (!newPasswordError(out)) return out;
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -97,9 +127,17 @@ Deno.serve(async (req: Request) => {
       return jsonRes({ error: "Akaun Admin Platform dilindungi. Hanya pemilik akaun boleh mengubahnya." }, 403);
     }
 
-    const tempPassword = genTempPassword();
-    const { error: updErr } = await admin.auth.admin.updateUserById(check.user_id, { password: tempPassword });
-    if (updErr) throw updErr;
+    let tempPassword = genTempPassword();
+    let { error: updErr } = await admin.auth.admin.updateUserById(check.user_id, { password: tempPassword });
+    for (let attempt = 0; attempt < 2 && updErr && isWeakPasswordError(updErr); attempt++) {
+      tempPassword = genTempPassword();
+      ({ error: updErr } = await admin.auth.admin.updateUserById(check.user_id, { password: tempPassword }));
+    }
+    if (updErr) {
+      const weak = weakPasswordResponse(updErr);
+      if (weak) return weak;
+      throw updErr;
+    }
 
     await admin.rpc("rt_svc_log_password_reset", { p_caller_uid: callerData.user.id, p_member_id: memberId })
       .then(() => {}, (e: unknown) => console.error("audit password reset failed", e));
@@ -111,6 +149,8 @@ Deno.serve(async (req: Request) => {
       phone: check.phone
     });
   } catch (err) {
+    const weak = weakPasswordResponse(err);
+    if (weak) return weak;
     console.error("rt-reset-phone-password error:", err);
     return jsonRes({ error: "Gagal set semula kata laluan." }, 500);
   }
