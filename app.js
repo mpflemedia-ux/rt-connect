@@ -647,6 +647,7 @@
   }
 
   window.addEventListener("popstate", (e) => {
+    if (galleryPopState(e)) return;
     if (collapsingNav) {
       collapsingNav = false;
       syncHistory();
@@ -720,6 +721,7 @@
       card.appendChild(btn);
     }
     renderMemberNotifyDialog();
+    syncGalleryViewer();
     syncHistory();
   }
 
@@ -2125,7 +2127,7 @@
   }
   function galleryUrl(path) {
     if (!path) return "";
-    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=22";
+    if (/^assets\/ajk\/[a-z0-9-]+\.webp$/.test(String(path))) return "./" + String(path) + "?v=23";
     return CFG.supabaseUrl + "/storage/v1/object/public/rt-gallery/" + String(path).split("/").map(encodeURIComponent).join("/");
   }
   function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
@@ -2380,7 +2382,7 @@
     if (!hasChairProfile()) return renderAbout();
     return backBtn("about") + '<article class="chair-profile">' +
       '<section class="chair-hero"><div class="chair-eyebrow">' + esc(t("cpIntro")) + '</div>' +
-      '<img class="chair-hero-photo" src="./assets/ajk/mohd-jeffry-full.webp?v=22" alt="' + esc(CHAIR_NAME) + '" />' +
+      '<img class="chair-hero-photo" src="./assets/ajk/mohd-jeffry-full.webp?v=23" alt="' + esc(CHAIR_NAME) + '" />' +
       '<h2>' + esc(CHAIR_NAME) + '</h2><p class="chair-hero-title">' + esc(t("cpTitle")) + '</p>' +
       '<p class="chair-tagline">“' + esc(t("cpTagline")) + '”</p></section>' +
       '<section class="card chair-section"><h3 class="card-title">' + esc(t("cpExperience")) + '</h3>' +
@@ -2458,14 +2460,15 @@
       (comm ? '<div class="card"><form id="galForm"><div class="field"><label for="galPhoto">' + esc(t("uploadPhoto")) + '</label><input id="galPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></div>' +
         '<div class="field"><label for="galCaption">' + esc(t("caption")) + '</label><input id="galCaption" type="text" maxlength="300" /></div>' +
         '<button type="submit" class="btn btn-primary btn-full">' + icon("image", "ic-sm") + esc(t("uploadPhoto")) + '</button></form></div>' : "") +
-      (gal.length ? '<div class="gallery-grid">' + gal.map((g) => '<figure class="gal-item"><img src="' + esc(galleryUrl(g.photo_path)) + '" alt="' + esc(g.caption || t("activityGallery")) + '" loading="lazy" />' +
-        (g.caption ? '<figcaption>' + esc(g.caption) + '</figcaption>' : "") +
+      (gal.length ? '<div class="gallery-grid">' + gal.map((g, i) => '<figure class="gal-item"><button type="button" class="gal-open" data-gal-open="' + i + '" aria-haspopup="dialog"><img src="' + esc(galleryUrl(g.photo_path)) + '" alt="' + esc(g.caption || (t("gvOpen") + " " + (i + 1))) + '" loading="lazy" />' +
+        (g.caption ? '<span class="gal-caption-wrap"><span class="gal-caption">' + esc(g.caption) + '</span></span>' : "") + '</button>' +
         (comm ? '<button type="button" class="gal-del" data-gal-del="' + esc(g.id) + '" aria-label="' + esc(t("btnDelete")) + '">' + icon("trash", "ic-sm") + '</button>' : "") + '</figure>').join("") + '</div>' : emptyState("image", t("noGallery"))) +
       contactCardHtml(k);
   }
 
   function bindAboutEvents() {
     bindChairEvents();
+    document.querySelectorAll("[data-gal-open]").forEach((b) => b.addEventListener("click", () => openGalleryViewer(Number(b.dataset.galOpen), b)));
     const reload = async () => { await loadTabData("about"); render(); };
     const krtId = state.activeMembership.krt_id;
     document.getElementById("ajkAddBtn")?.addEventListener("click", () => { state.ajkForm = true; state.ajkEdit = null; render(); });
@@ -2509,6 +2512,441 @@
       } catch (err) { showToast(t("errGeneric") + err.message, "error"); }
     }));
   }
+
+  /* ---------- Galeri Aktiviti: fullscreen photo viewer ---------- */
+  let gv = null;
+  let gvSeq = 0;
+  let pendingGalleryPhoto = initialQuery.get("photo") || "";
+
+  function galleryDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try {
+      return d.toLocaleDateString(state.lang === "en" ? "en-MY" : "ms-MY", {
+        timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "long", year: "numeric"
+      });
+    } catch (e) { return ""; }
+  }
+
+  function galleryBaseState(st) {
+    if (!st || typeof st !== "object") return st;
+    const copy = Object.assign({}, st);
+    delete copy.rtGallery;
+    return copy;
+  }
+
+  function gvPoint(x, y) {
+    const r = gv.stage.getBoundingClientRect();
+    return { x: x - (r.left + r.width / 2), y: y - (r.top + r.height / 2) };
+  }
+
+  function gvApply(animate, drag) {
+    if (!gv) return;
+    const v = gv;
+    const r = v.stage.getBoundingClientRect();
+    let w = r.width, h = r.height;
+    if (v.img.naturalWidth && v.img.naturalHeight) {
+      const fit = Math.min(r.width / v.img.naturalWidth, r.height / v.img.naturalHeight);
+      w = v.img.naturalWidth * fit;
+      h = v.img.naturalHeight * fit;
+    }
+    if (v.scale <= 1.001) { v.scale = 1; v.x = 0; v.y = 0; }
+    const mx = Math.max(0, (w * v.scale - r.width) / 2);
+    const my = Math.max(0, (h * v.scale - r.height) / 2);
+    v.x = Math.max(-mx, Math.min(mx, v.x));
+    v.y = Math.max(-my, Math.min(my, v.y));
+    v.img.classList.toggle("gv-animate", !!animate);
+    v.img.style.transform = "translate3d(" + (v.x + (drag || 0)) + "px," + v.y + "px,0) scale(" + v.scale + ")";
+    v.root.classList.toggle("is-zoomed", v.scale > 1);
+  }
+
+  function gvZoomAt(next, point, animate) {
+    const v = gv;
+    const s = Math.max(1, Math.min(4, next));
+    const ratio = s / v.scale;
+    v.x = point.x - (point.x - v.x) * ratio;
+    v.y = point.y - (point.y - v.y) * ratio;
+    v.scale = s;
+    gvApply(animate);
+  }
+
+  function gvPinchInfo() {
+    const a = Array.from(gv.points.values());
+    return {
+      dist: Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)),
+      mid: gvPoint((a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2)
+    };
+  }
+
+  function gvRebasePinch() {
+    gv.pinch = Object.assign(gvPinchInfo(), { scale: gv.scale, x: gv.x, y: gv.y });
+  }
+
+  function gvLabel() {
+    if (!gv) return;
+    const v = gv;
+    const g = v.items[v.index];
+    const q = (s) => v.root.querySelector(s);
+    v.root.setAttribute("aria-label", t("activityGallery") + " — " + (v.index + 1) + " / " + v.items.length);
+    q(".gv-close").setAttribute("aria-label", t("gvClose"));
+    q(".gv-close").title = t("gvClose");
+    q(".gv-prev").setAttribute("aria-label", t("gvPrev"));
+    q(".gv-prev").title = t("gvPrev");
+    q(".gv-next").setAttribute("aria-label", t("gvNext"));
+    q(".gv-next").title = t("gvNext");
+    q(".gv-share-text").textContent = t("gvShare");
+    q(".gv-title").textContent = t("activityGallery");
+    v.img.alt = g.caption || t("activityGallery");
+    q(".gv-date").textContent = galleryDate(g.created_at);
+    q(".gv-error").textContent = t("gvError");
+    q(".gv-hint").textContent = v.items.length > 1 ? t("gvHintMulti") : t("gvHint");
+    v.lang = state.lang;
+  }
+
+  function gvShow(index) {
+    if (!gv || index < 0 || index >= gv.items.length) return;
+    const v = gv;
+    v.index = index;
+    v.scale = 1; v.x = 0; v.y = 0;
+    v.points.clear(); v.gesture = null; v.pinch = null; v.lastTap = null;
+    const g = v.items[index];
+    const q = (s) => v.root.querySelector(s);
+    q(".gv-count").textContent = (index + 1) + " / " + v.items.length;
+    q(".gv-prev").hidden = v.items.length < 2;
+    q(".gv-next").hidden = v.items.length < 2;
+    q(".gv-prev").disabled = index === 0;
+    q(".gv-next").disabled = index === v.items.length - 1;
+    const caption = q(".gv-caption");
+    caption.textContent = g.caption || "";
+    caption.hidden = !g.caption;
+    const date = q(".gv-date");
+    date.hidden = !galleryDate(g.created_at);
+    if (!date.hidden) date.setAttribute("datetime", g.created_at);
+    else date.removeAttribute("datetime");
+    q(".gv-status").textContent = "";
+    q(".gv-copy").hidden = true;
+    q(".gv-copy").value = "";
+    q(".gv-info").scrollTop = 0;
+    q(".gv-error").hidden = true;
+    v.img.hidden = false;
+    gvLabel();
+    gvApply(false);
+    v.img.src = galleryUrl(g.photo_path);
+    [index - 1, index + 1].forEach((i) => {
+      if (v.items[i]) { const pre = new Image(); pre.src = galleryUrl(v.items[i].photo_path); }
+    });
+  }
+
+  async function gvShare() {
+    const v = gv;
+    if (!v || v.sharing) return;
+    v.sharing = true;
+    const index = v.index;
+    const g = v.items[index];
+    const u = new URL(appBaseUrl(), location.href);
+    u.search = ""; u.hash = "about";
+    if (g.id) u.searchParams.set("photo", g.id);
+    const link = u.href;
+    const current = () => gv === v && v.index === index;
+    const status = v.root.querySelector(".gv-status");
+    try {
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ title: t("activityGallery"), text: g.caption || t("activityGallery"), url: link });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(link);
+          copied = true;
+        }
+      } catch (e) {}
+      if (!current()) return;
+      if (!copied) {
+        const ta = document.createElement("textarea");
+        ta.value = link;
+        ta.setAttribute("readonly", "");
+        ta.className = "gv-temp-copy";
+        v.root.appendChild(ta);
+        ta.focus({ preventScroll: true });
+        ta.select();
+        try { copied = document.execCommand("copy"); } catch (e) {}
+        ta.remove();
+        v.root.querySelector(".gv-share").focus({ preventScroll: true });
+      }
+      if (copied) {
+        status.textContent = t("gvCopied");
+      } else {
+        status.textContent = t("gvCopyManual");
+        const input = v.root.querySelector(".gv-copy");
+        input.hidden = false;
+        input.value = link;
+        input.setAttribute("aria-label", t("gvCopyManual"));
+        input.focus({ preventScroll: true });
+        input.select();
+      }
+    } finally { v.sharing = false; }
+  }
+
+  function openGalleryViewer(index, trigger) {
+    const items = ((state.about && state.about.gallery) || []).slice();
+    if (gv || collapsingNav || !items[index] || !state.session) return;
+    const root = document.createElement("div");
+    root.className = "gv";
+    root.id = "galleryViewer";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.tabIndex = -1;
+    root.innerHTML =
+      '<div class="gv-top"><div class="gv-heading"><span class="gv-title"></span><span class="gv-count" aria-live="polite"></span></div>' +
+      '<button type="button" class="gv-btn gv-share">' + icon("share", "ic-sm") + '<span class="gv-share-text"></span></button>' +
+      '<button type="button" class="gv-btn gv-close">' + icon("x", "ic-lg") + '</button></div>' +
+      '<div class="gv-stage"><img class="gv-image" draggable="false" alt="" /><p class="gv-error" role="status" hidden></p>' +
+      '<button type="button" class="gv-btn gv-arrow gv-prev">' + icon("chevronLeft", "ic-lg") + '</button>' +
+      '<button type="button" class="gv-btn gv-arrow gv-next">' + icon("chevronRight", "ic-lg") + '</button></div>' +
+      '<div class="gv-info"><p class="gv-caption"></p><time class="gv-date" hidden></time><p class="gv-hint"></p>' +
+      '<div class="gv-status" role="status" aria-live="polite"></div><input class="gv-copy" type="text" readonly hidden /></div>';
+
+    const shell = document.querySelector(".app-shell");
+    const token = Date.now() + "-" + (++gvSeq);
+    gv = {
+      root: root, stage: root.querySelector(".gv-stage"), img: root.querySelector(".gv-image"),
+      items: items, index: index, scale: 1, x: 0, y: 0, points: new Map(),
+      gesture: null, pinch: null, lastTap: null, token: token, pushed: false,
+      scrollY: window.scrollY, openerIndex: index, trigger: trigger,
+      shell: shell, shellInert: shell ? shell.inert : false,
+      krtId: state.activeMembership && state.activeMembership.krt_id,
+      userId: state.session.user && state.session.user.id,
+      closing: false, sharing: false, lang: state.lang
+    };
+    const v = gv;
+    try {
+      history.pushState(Object.assign({}, galleryBaseState(history.state) || {}, { rtGallery: token }), "", location.href);
+      v.pushed = true;
+    } catch (e) {}
+    document.body.appendChild(root);
+    document.documentElement.classList.add("gv-locked");
+    document.body.classList.add("gv-locked");
+    if (shell) shell.inert = true;
+
+    root.querySelector(".gv-close").addEventListener("click", closeGalleryViewer);
+    root.querySelector(".gv-share").addEventListener("click", gvShare);
+    root.querySelector(".gv-prev").addEventListener("click", () => gvShow(v.index - 1));
+    root.querySelector(".gv-next").addEventListener("click", () => gvShow(v.index + 1));
+    v.img.addEventListener("load", () => { if (gv === v) gvApply(false); });
+    v.img.addEventListener("error", () => {
+      if (gv !== v) return;
+      v.img.hidden = true;
+      root.querySelector(".gv-error").hidden = false;
+    });
+
+    const stage = v.stage;
+    stage.addEventListener("pointerdown", (e) => {
+      if (gv !== v || e.target.closest("button")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      v.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      if (v.points.size === 1) {
+        v.gesture = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, multi: false };
+      } else if (v.points.size >= 2) {
+        if (v.gesture) v.gesture.multi = true;
+        v.lastTap = null;
+        gvRebasePinch();
+      }
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (gv !== v || !v.points.has(e.pointerId) || !v.gesture) return;
+      v.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const gs = v.gesture;
+      if (Math.hypot(e.clientX - gs.startX, e.clientY - gs.startY) > 10) gs.moved = true;
+      if (v.points.size >= 2 && v.pinch) {
+        const now = gvPinchInfo();
+        const p0 = v.pinch;
+        const s = Math.max(1, Math.min(4, p0.scale * now.dist / p0.dist));
+        const lx = (p0.mid.x - p0.x) / p0.scale;
+        const ly = (p0.mid.y - p0.y) / p0.scale;
+        v.scale = s;
+        v.x = now.mid.x - lx * s;
+        v.y = now.mid.y - ly * s;
+        gvApply(false);
+      } else if (v.scale > 1) {
+        v.x += e.clientX - gs.lastX;
+        v.y += e.clientY - gs.lastY;
+        gvApply(false);
+      } else if (!gs.multi) {
+        const dx = e.clientX - gs.startX;
+        const dy = e.clientY - gs.startY;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          const edge = (dx > 0 && v.index === 0) || (dx < 0 && v.index === v.items.length - 1);
+          gvApply(false, dx * (edge ? 0.2 : 0.65));
+        }
+      }
+      gs.lastX = e.clientX;
+      gs.lastY = e.clientY;
+    });
+    const finish = (e) => {
+      if (gv !== v || !v.points.has(e.pointerId)) return;
+      v.points.delete(e.pointerId);
+      const gs = v.gesture;
+      if (!gs) return;
+      if (e.type === "pointercancel") { gs.multi = true; v.lastTap = null; }
+      if (v.points.size > 0) {
+        const remaining = Array.from(v.points.values())[0];
+        gs.lastX = remaining.x; gs.lastY = remaining.y;
+        if (v.points.size >= 2) gvRebasePinch();
+        else v.pinch = null;
+        return;
+      }
+      v.gesture = null;
+      v.pinch = null;
+      if (!gs.multi) {
+        const dx = e.clientX - gs.startX;
+        const dy = e.clientY - gs.startY;
+        if (v.scale <= 1 && Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          const next = v.index + (dx < 0 ? 1 : -1);
+          v.lastTap = null;
+          if (next >= 0 && next < v.items.length) { gvShow(next); return; }
+        } else if (!gs.moved) {
+          const now = Date.now();
+          const last = v.lastTap;
+          if (last && now - last.time < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 35) {
+            v.lastTap = null;
+            gvZoomAt(v.scale > 1 ? 1 : 2.5, gvPoint(e.clientX, e.clientY), true);
+            return;
+          }
+          v.lastTap = { time: now, x: e.clientX, y: e.clientY };
+        }
+      }
+      gvApply(true);
+    };
+    stage.addEventListener("pointerup", finish);
+    stage.addEventListener("pointercancel", finish);
+    stage.addEventListener("lostpointercapture", (e) => {
+      if (gv === v && v.points.has(e.pointerId)) finish({ type: "pointercancel", pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY });
+    });
+    stage.addEventListener("wheel", (e) => {
+      if (gv !== v) return;
+      e.preventDefault();
+      gvZoomAt(v.scale * Math.exp(-e.deltaY * 0.002), gvPoint(e.clientX, e.clientY), false);
+    }, { passive: false });
+
+    gvShow(index);
+    root.querySelector(".gv-close").focus({ preventScroll: true });
+  }
+
+  function destroyGalleryViewer() {
+    if (!gv) return;
+    const v = gv;
+    gv = null;
+    v.root.remove();
+    document.documentElement.classList.remove("gv-locked");
+    document.body.classList.remove("gv-locked");
+    if (v.shell) v.shell.inert = !!v.shellInert;
+    if (state.session && state.tab === "about") {
+      const target = document.querySelector('[data-gal-open="' + v.index + '"]') || v.trigger;
+      if (target && document.documentElement.contains(target)) target.focus({ preventScroll: true });
+      window.scrollTo({ top: v.scrollY, behavior: "instant" });
+    }
+  }
+
+  function closeGalleryViewer() {
+    if (!gv || gv.closing) return;
+    if (gv.pushed && history.state && history.state.rtGallery === gv.token) {
+      gv.closing = true;
+      history.back();
+    } else {
+      destroyGalleryViewer();
+    }
+  }
+
+  function galleryPopState(e) {
+    const st = e.state;
+    if (gv) {
+      if (st && st.rtGallery === gv.token) return true;
+      destroyGalleryViewer();
+      if (st && st.rtGallery) { history.back(); return true; }
+      if (!st) return true;
+      if (st.rt && st.epoch === navEpoch && sameRoute(st.route, currentRoute())) return true;
+      return false;
+    }
+    if (st && st.rtGallery) {
+      // Forward navigation must not reopen an empty viewer entry.
+      history.back();
+      return true;
+    }
+    return false;
+  }
+
+  function syncGalleryViewer(beforeHistory) {
+    if (!gv) {
+      if (pendingGalleryPhoto && state.session && state.activeMembership && state.activeMembership.status === "approved" && state.tab === "about") {
+        // Open after the current render has finished synchronizing history.
+        setTimeout(() => {
+          if (!pendingGalleryPhoto || gv || !state.session || state.tab !== "about") return;
+          const id = pendingGalleryPhoto;
+          const items = (state.about && state.about.gallery) || [];
+          pendingGalleryPhoto = "";
+          const u = new URL(location.href);
+          if (u.searchParams.has("photo")) {
+            u.searchParams.delete("photo");
+            history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+          }
+          const i = items.findIndex((g) => String(g.id) === String(id));
+          if (i >= 0) openGalleryViewer(i, document.querySelector('[data-gal-open="' + i + '"]'));
+          else {
+            const grid = document.querySelector(".gallery-grid");
+            if (grid) grid.scrollIntoView({ block: "center" });
+          }
+        }, 0);
+      }
+      return;
+    }
+    const uid = state.session && state.session.user && state.session.user.id;
+    const valid = state.session && uid === gv.userId && state.activeMembership &&
+      state.activeMembership.status === "approved" && state.activeMembership.krt_id === gv.krtId && state.tab === "about";
+    if (!valid) {
+      const v = gv;
+      if (history.state && history.state.rtGallery === v.token) {
+        history.replaceState(galleryBaseState(history.state), "", location.href);
+      }
+      destroyGalleryViewer();
+      return;
+    }
+    const items = (state.about && state.about.gallery) || [];
+    const sig = (a) => a.map((g) => [g.id, g.photo_path, g.caption, g.created_at].join("|")).join("\n");
+    if (sig(items) !== sig(gv.items)) {
+      if (!items.length) { closeGalleryViewer(); return; }
+      const id = gv.items[gv.index].id;
+      gv.items = items.slice();
+      const i = items.findIndex((g) => g.id === id);
+      gvShow(i >= 0 ? i : Math.min(gv.index, items.length - 1));
+    } else if (gv.lang !== state.lang) {
+      gv.root.querySelector(".gv-status").textContent = "";
+      gvLabel();
+    }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!gv) return;
+    if (e.key === "Escape") { e.preventDefault(); closeGalleryViewer(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); gvShow(gv.index - 1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); gvShow(gv.index + 1); }
+    else if ((e.key === "+" || e.key === "=") && !(e.target && e.target.matches("input"))) { e.preventDefault(); gvZoomAt(gv.scale + 0.5, { x: 0, y: 0 }, true); }
+    else if (e.key === "-" && !(e.target && e.target.matches("input"))) { e.preventDefault(); gvZoomAt(gv.scale - 0.5, { x: 0, y: 0 }, true); }
+    else if (e.key === "Tab") {
+      const focusable = Array.from(gv.root.querySelectorAll("button, input")).filter((el) => !el.disabled && el.getClientRects().length);
+      if (!focusable.length) { e.preventDefault(); return; }
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !gv.root.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !gv.root.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    }
+  });
+  window.addEventListener("resize", () => { if (gv) gvApply(false); });
 
   /* ---------- D'Kebun Komuniti ---------- */
   function toLocalInput(iso) {
@@ -3203,7 +3641,8 @@
       }
       if (state.activeMembership && state.activeMembership.status === "approved") {
         const hash = (location.hash || "").replace("#", "");
-        if (["aduan", "complaints"].includes(hash)) state.tab = "complaints";
+        if (pendingGalleryPhoto) state.tab = "about";
+        else if (["aduan", "complaints"].includes(hash)) state.tab = "complaints";
         else if (["notis", "notices"].includes(hash)) state.tab = "notices";
         else if (hash === "sos") state.tab = "sos";
         else if (["bisnes", "biz"].includes(hash)) state.tab = "biz";

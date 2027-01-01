@@ -372,7 +372,6 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .gallery-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
 .gal-item { position: relative; margin: 0; background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
 .gal-item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
-.gal-item figcaption { padding: 8px 10px; font-size: 0.84rem; color: #334155; }
 .gal-del { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(255,255,255,0.92); color: var(--red-dark); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .note-box { display: flex; gap: 8px; align-items: flex-start; background: var(--navy-soft); color: var(--navy); border-radius: 12px; padding: 10px 12px; font-size: 0.9rem; margin-bottom: 12px; }
 .note-box.amber { background: var(--amber-soft); color: #7C4A03; }
@@ -534,4 +533,66 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
  .chair-hero-photo { width: 90%; height: auto; }
  .chair-hero h2 { font-size: 1.28rem; }
  .chair-section { padding: 14px; }
+}
+
+/* ---------- Activity gallery and fullscreen viewer ---------- */
+.gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.gal-item:only-child { grid-column: 1 / -1; }
+.gal-open { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 13px; background: transparent; color: inherit; text-align: left; cursor: zoom-in; touch-action: manipulation; }
+.gal-open:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.gal-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.gal-item:only-child img { aspect-ratio: auto; height: auto; max-height: 360px; object-fit: contain; background: var(--navy-soft); }
+.gal-caption-wrap { display: block; padding: 10px 12px 12px; }
+.gal-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; font-size: .9rem; line-height: 1.45; font-weight: 500; color: #334155; }
+.gal-del { z-index: 2; width: 44px; height: 44px; }
+@media (max-width: 350px) {
+  .gallery-grid { gap: 10px; }
+  .gal-caption-wrap { padding: 9px 10px 10px; }
+  .gal-caption { font-size: .86rem; }
+}
+html.gv-locked, body.gv-locked { overflow: hidden; overscroll-behavior: none; }
+.gv { position: fixed; inset: 0; z-index: 1000; width: 100%; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #080b12; color: #fff; overflow: hidden; overscroll-behavior: contain; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); outline: none; }
+.gv [hidden] { display: none !important; }
+.gv-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #080b12; }
+.gv-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.gv-title { font-size: .9rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-count { font-size: .8rem; color: #cbd5e1; margin-top: 2px; }
+.gv-btn { min-width: 44px; min-height: 44px; padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 24px; background: rgba(255,255,255,.12); color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; touch-action: manipulation; flex-shrink: 0; font-size: .86rem; font-weight: 600; }
+.gv-btn:hover { background: rgba(255,255,255,.22); }
+.gv-btn:focus-visible { outline: 3px solid #FFDF70; outline-offset: 2px; }
+.gv-share { padding: 0 13px; }
+.gv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gv-image { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; transform-origin: center center; user-select: none; -webkit-user-drag: none; pointer-events: none; will-change: transform; }
+.gv-image.gv-animate { transition: transform .18s ease; }
+.gv.is-zoomed .gv-stage { cursor: grab; }
+.gv-arrow { display: none; position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; background: rgba(15,23,42,.78); z-index: 2; }
+.gv-prev { left: 20px; }
+.gv-next { right: 20px; }
+.gv-arrow:disabled { opacity: .3; cursor: default; }
+.gv-error { position: absolute; inset: 40% 16px auto; text-align: center; color: #e2e8f0; }
+.gv-info { flex: none; max-height: 32vh; max-height: 32dvh; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 16px; background: #0e131d; }
+.gv-caption { margin: 0 0 8px; font-size: .96rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: #fff; }
+.gv-date { display: block; font-size: .82rem; line-height: 1.4; color: #cbd5e1; }
+.gv-hint { margin: 8px 0 0; font-size: .75rem; line-height: 1.4; color: #a8b3c5; }
+.gv-status { font-size: .84rem; line-height: 1.4; color: #FFDF70; }
+.gv-status:not(:empty) { margin-top: 8px; }
+.gv-copy { width: 100%; margin-top: 6px; padding: 10px; border-radius: 8px; border: 1px solid #64748b; background: #fff; color: #111; font-size: 16px; }
+.gv-temp-copy { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; }
+@media (max-width: 350px) {
+  .gv-top { gap: 6px; padding: 8px; }
+  .gv-share { padding: 0 10px; gap: 5px; }
+  .gv-title { font-size: .82rem; }
+  .gv-info { padding: 12px 12px 14px; }
+}
+@media (min-width: 700px) {
+  .gv-arrow { display: inline-flex; }
+  .gv-info { padding-left: max(24px, calc((100% - 800px) / 2)); padding-right: max(24px, calc((100% - 800px) / 2)); }
+}
+@media (max-height: 480px) {
+  .gv-hint { display: none; }
+  .gv-top { padding-top: 4px; padding-bottom: 4px; }
+  .gv-info { padding-top: 8px; padding-bottom: 8px; max-height: 36dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gv-image.gv-animate { transition: none; }
 }
