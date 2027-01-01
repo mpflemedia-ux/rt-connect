@@ -490,7 +490,7 @@ details.hist summary { font-size: 0.88rem; font-weight: 700; color: var(--navy);
 .chair-card, .chair-hero { background: linear-gradient(145deg, var(--navy), var(--navy-2)); color: #fff; border: 1px solid var(--navy); border-bottom: 4px solid #F5C945; border-radius: var(--radius); padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow); min-width: 0; overflow-wrap: anywhere; }
 .chair-eyebrow { color: #FFE58A; font-size: .73rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; line-height: 1.4; }
 .chair-summary { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; gap: 16px; }
-.chair-summary-photo { display: block; width: 100px; height: 100px; aspect-ratio: 1; object-fit: cover; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; }
+.chair-summary-photo { display: block; width: 100px; height: 100px; aspect-ratio: 1; object-fit: cover; object-position: center; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; }
 .chair-summary-text { min-width: 0; }
 .chair-summary-text h2 { margin: 0 0 6px; color: #fff; font-size: 1.2rem; line-height: 1.25; font-weight: 800; }
 .chair-summary-text p { margin: 0; color: #FFE58A; font-size: .85rem; line-height: 1.4; font-weight: 600; }
